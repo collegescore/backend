@@ -14,7 +14,7 @@ jobs:
             python -m venv venv
             . venv/bin/activate
             pip install --upgrade pip
-            pip install -r requirements-dev.txt
+            pip install -r requirements_dev.txt
 
       # Check code formatting (Black)
       - run:
@@ -42,7 +42,7 @@ jobs:
             python -m venv venv
             . venv/bin/activate
             pip install --upgrade pip
-            pip install -r requirements-dev.txt
+            pip install -r requirements_dev.txt
             export SUPABASE_URL="https://fake.supabase.co"
             export SUPABASE_KEY="fake-key"
             pytest tests/ -v 
