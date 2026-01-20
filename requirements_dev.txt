@@ -1,0 +1,7 @@
+# This is where any requirements required only for development/testing should go.
+# These will not be installed in production environments.
+
+-r requirements.txt # installs all production dependencies
+black
+mypy
+pytest
