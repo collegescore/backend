@@ -30,7 +30,9 @@ async def add_review(review: ReviewAnswers): #<-- pydantic in schema validate ex
     try:
         #Pass to service layer to handle business logic of actual submit
         result = ReviewService.submit_review(review)
+        
         return result #return success response and review ID
+    
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     except Exception as e:
