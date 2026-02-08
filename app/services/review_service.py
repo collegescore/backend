@@ -1,4 +1,5 @@
 # Contains business logic for handling reviews
+from models.college_model import CollegeModel
 from schemas.review_schema import ReviewAnswers
 from models.review_model import ReviewModel
 
@@ -43,15 +44,21 @@ class ReviewService:
             raise ValueError("College slug is required")
         
         # TODO: Confirm college response is for a valid college
+        if not CollegeModel().get_college_by_slug(college_slug):
+            raise ValueError("Invalid college slug");
         
         #Tell model to insert the review
         review_submitted = ReviewModel().insert_review(payload)
-        review_id = None
-        if isinstance(review_submitted, list) and review_submitted:
-            review_id = review_submitted[0].get("id")
-        
-        #TODO: Update college's average rating based on the new review
-        
+        review_id = review_submitted.get("id") if isinstance(review_submitted, dict) else None
+
+        # Update college's average ratings based on latest reviews
+        avg_scores = ReviewModel().get_avg_ratings(college_slug)
+        CollegeModel().update_college(college_slug, {
+            "safety_overall": avg_scores.get("safety_score"),
+            "inclusivity_overall": avg_scores.get("inclusivity_score"),
+            "a11y_overall": avg_scores.get("accessibility_score"),
+        })
+
         return {
             "message": "Review submitted successfully",
             "id": review_id,
@@ -64,3 +71,4 @@ class ReviewService:
             for key, value in review.answers.items()
             if key in ReviewService.ALLOWED_INSERT_COLUMNS
         }
+    
