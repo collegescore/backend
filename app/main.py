@@ -25,7 +25,7 @@ app.add_middleware(
 )
 
 # Routes
-app.include_router(reviews.router)
+app.include_router(reviews.router, prefix="/v0", tags=["Reviews"])
 
 
 @app.get("/")
