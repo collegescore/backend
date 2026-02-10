@@ -55,9 +55,9 @@ class ReviewService:
         ratings_rows = ReviewModel().get_ratings_rows(college_slug)
         avg_scores = ReviewService._calculate_avg_scores(ratings_rows)
         CollegeModel().update_college(college_slug, {
-            "safety_overall": avg_scores.get("safety_score"),
-            "inclusivity_overall": avg_scores.get("inclusivity_score"),
-            "a11y_overall": avg_scores.get("accessibility_score"),
+            "safety_overall": avg_scores.get("safety_overall"),
+            "inclusivity_overall": avg_scores.get("inclusivity_overall"),
+            "a11y_overall": avg_scores.get("a11y_overall"),
         })
 
         return {
@@ -116,8 +116,8 @@ class ReviewService:
         )
 
         return {
-            "safety_score": safety_score,
-            "inclusivity_score": inclusivity_score,
-            "a11y_score": accessibility_score,
+            "safety_overall": safety_score,
+            "inclusivity_overall": inclusivity_score,
+            "a11y_overall": accessibility_score,
         }
     
