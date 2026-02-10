@@ -16,8 +16,6 @@ def get_supabase():
     if _supabase_instance:
         return _supabase_instance
 
-    # TODO: Add mock Supabase client for testing
-
     # create real Supabase client
     else:
         url = os.getenv("SUPABASE_URL")

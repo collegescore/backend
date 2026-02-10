@@ -46,7 +46,7 @@ class ReviewService:
         if not college_slug:
             raise ValueError("College slug is required")
 
-        # TODO: Confirm college response is for a valid college
+        # Confirm college response is for a valid college
         if not CollegeModel().get_college_by_slug(college_slug):
             raise ValueError("Invalid college slug")
 
