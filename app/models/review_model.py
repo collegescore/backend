@@ -1,6 +1,6 @@
 # Represents how data is stored in the database
 # Talks to Supabase to perform CRUD operations on the review data
-from app.db import get_supabase
+from app.db import get_supabase, get_table_name
 from typing import Dict
 
 class ReviewModel:
@@ -10,7 +10,7 @@ class ReviewModel:
     def insert_review(self, review: Dict):
         """Insert a new review into the database"""
         supabase = get_supabase()
-        response = supabase.table("reviews").insert(review).execute()
+        response = supabase.table(get_table_name("reviews")).insert(review).execute()
         if not response.data:
             raise ValueError("Failed to insert review to database")
         return response.data[0]
@@ -19,7 +19,7 @@ class ReviewModel:
         """Get all ratings for a specific college"""
         supabase = get_supabase()
         response = (
-            supabase.table("reviews")
+            supabase.table(get_table_name("reviews"))
             .select(
                 "avg(campus_safety) as safety_score,"
                 "avg(peer_inclusivity+institution_inclusivity+student_language+staff_language) as inclusivity_score,"
