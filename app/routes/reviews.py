@@ -1,23 +1,27 @@
-'''
+"""
 Docstring for backend.app.routes.reviews
-'''
+"""
+
 from fastapi import APIRouter, HTTPException, status
 from services.review_service import ReviewService
 from schemas.review_schema import ReviewAnswers, ReviewResponse
 
 router = APIRouter()
-'''
+"""
 Adding a review:
 
 When a user submits a review, the review is added to the reviews table in the database.
 The college database should then update the average rating for the college based on the new review.
-'''
+"""
+
 
 @router.post("/reviews", response_model=ReviewResponse)
-async def add_review(review: ReviewAnswers): #<-- pydantic in schema validate expected input
+async def add_review(
+    review: ReviewAnswers,
+):  # <-- pydantic in schema validate expected input
     """Submit a new review"""
-    #At this point, the review data has been validated by the schema
-    #If validation failed, FastAPI will automatically return a 422 Unprocessable Entity response
+    # At this point, the review data has been validated by the schema
+    # If validation failed, FastAPI will automatically return a 422 Unprocessable Entity response
     """
     Frontend sends the answers in the request body as JSON
         "answers": {
@@ -28,36 +32,36 @@ async def add_review(review: ReviewAnswers): #<-- pydantic in schema validate ex
     The service layer will then sanitize the data and pass to the model to insert it into the database.
     """
     try:
-        #Pass to service layer to handle business logic of actual submit
+        # Pass to service layer to handle business logic of actual submit
         result = ReviewService.submit_review(review)
-        
-        return result #return success response and review ID
-    
+
+        return result  # return success response and review ID
+
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     except Exception as e:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, 
-                            detail="Failed to submit review"
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to submit review",
         )
 
 
-
-'''
+"""
 Getting reviews for the college page:
 
 The /college/[slug] page displays all reviews for a specific college.
 Get all reviews from the review table for the specific college and display them on the page.
-'''
+"""
 
-'''
+"""
 Review filters:
 
 Filter and sort reviews
-'''
+"""
 
 
-'''
+"""
 Not in this route:
 [] review aggregates --> part of the college route
 [] college filtering --> part of the search route
-'''
+"""

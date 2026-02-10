@@ -11,12 +11,12 @@ load_dotenv()
 app = FastAPI()
 
 # Initialize Supabase
-supabase = get_supabase();
+supabase = get_supabase()
 # Configure CORS
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
-        "http://localhost:300",  #local dev frontend port for Create React
+        "http://localhost:300",  # local dev frontend port for Create React
         # Add production origin here
     ],
     allow_credentials=True,
@@ -33,10 +33,16 @@ def home():
     # return the message expected by tests
     return {"message": "Hello from FastAPI backend!"}
 
+
 @app.get("/colleges")
 async def get_colleges():
     try:
-        response = supabase.table("colleges").select("*").eq("name", "University of Washington-Seattle Campus").execute()
+        response = (
+            supabase.table("colleges")
+            .select("*")
+            .eq("name", "University of Washington-Seattle Campus")
+            .execute()
+        )
         return {"data": response.data}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

@@ -3,10 +3,12 @@
 from app.db import get_supabase, get_table_name
 from typing import Dict
 
+
 class ReviewModel:
     """Database operations for reviews"""
-    
-    '''Handles review insertion into the database'''
+
+    """Handles review insertion into the database"""
+
     def insert_review(self, review: Dict):
         """Insert a new review into the database"""
         supabase = get_supabase()
@@ -14,7 +16,7 @@ class ReviewModel:
         if not response.data:
             raise ValueError("Failed to insert review to database")
         return response.data[0]
-    
+
     def get_ratings_rows(self, college_slug: str):
         """Get raw rating rows for a specific college"""
         supabase = get_supabase()
