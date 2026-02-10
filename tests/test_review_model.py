@@ -3,13 +3,8 @@ import pytest
 
 from app.db import get_supabase, get_table_name
 from app.models.review_model import ReviewModel
+from backend.tests.conftest import _skip_if_no_test_tables
 
-#If no test tables are enabled, skip these tests
-def _skip_if_no_test_tables():
-	if os.getenv("USE_TEST_TABLES", "false").lower() != "true":
-		pytest.skip("USE_TEST_TABLES is not enabled")
-	if not os.getenv("SUPABASE_URL") or not os.getenv("SUPABASE_SECRET_KEY"):
-		pytest.skip("Supabase credentials are not set")
 
 def test_insert_success():
 	_skip_if_no_test_tables()
