@@ -18,3 +18,8 @@ def _skip_if_no_test_tables():
 		pytest.skip("USE_TEST_TABLES is not enabled")
 	if not os.getenv("SUPABASE_URL") or not os.getenv("SUPABASE_SECRET_KEY"):
 		pytest.skip("Supabase credentials are not set")
+
+#Ensure tests that require test tables are skipped if not enabled
+@pytest.fixture(autouse=True)
+def _require_test_tables():
+	_skip_if_no_test_tables()

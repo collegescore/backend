@@ -1,14 +1,8 @@
-import os
-import pytest
-
 from app.db import get_supabase, get_table_name
 from app.models.review_model import ReviewModel
-from backend.tests.conftest import _skip_if_no_test_tables
 
 
 def test_insert_success():
-	_skip_if_no_test_tables()
-
 	supabase = get_supabase()
 	reviews_table = get_table_name("reviews")
 
@@ -23,8 +17,8 @@ def test_insert_success():
 		"institution_inclusivity": 3,
 		"share_challenges": "Sample text of the challenges a student might face on campus."
 	}
-	
-    # Ensure clean slate for this slug
+
+	# Ensure clean slate for this slug
 	supabase.table(reviews_table).delete().eq("college_slug", college_slug).execute()
 	
 	inserted = ReviewModel().insert_review(payload)
@@ -37,13 +31,11 @@ def test_insert_success():
 	assert inserted.get("institution_inclusivity") == 3
 	assert inserted.get("share_challenges") == "Sample text of the challenges a student might face on campus."
 
-    # Cleanup
+	# Cleanup
 	supabase.table(reviews_table).delete().eq("college_slug", college_slug).execute()
 	
 	
 def test_insert_review_and_avg_ratings():
-	_skip_if_no_test_tables()
-
 	supabase = get_supabase()
 	reviews_table = get_table_name("reviews")
 
