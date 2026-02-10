@@ -39,3 +39,20 @@ def test_get_college_by_slug_not_found():
     # Cleanup
     supabase.table(colleges_table).delete().eq("slug", college_slug).execute()
 
+def test_update_college_avgs():
+    supabase = get_supabase()
+    colleges_table = get_table_name("colleges")
+
+    college_slug = "test-college-avg"
+
+     #Ensure clean slate for this slug
+    supabase.table(colleges_table).delete().eq("slug", college_slug).execute()
+
+    #Add test colleges existing data
+    supabase.table(colleges_table).insert({"slug": college_slug, "name": "Test College", "city": "college city", "state": "CS",
+                                           "safety_overall": 4, "inclusivity_overall": 4, "a11y_overall": 3}).execute()
+
+    update_avgs = CollegeModel().update_college(college_slug, {"safety_overall": 4.5, "inclusivity_overall": 4.5, "a11y_overall": 3.5})
+    assert update_avgs.get("safety_overall") == 4.5
+    assert update_avgs.get("inclusivity_overall") == 4.5
+    assert update_avgs.get("a11y_overall") == 3.5
