@@ -118,6 +118,6 @@ class ReviewService:
         return {
             "safety_score": safety_score,
             "inclusivity_score": inclusivity_score,
-            "accessibility_score": accessibility_score,
+            "a11y_score": accessibility_score,
         }
     
