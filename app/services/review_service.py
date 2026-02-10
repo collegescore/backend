@@ -1,7 +1,7 @@
 # Contains business logic for handling reviews
-from models.college_model import CollegeModel
-from schemas.review_schema import ReviewAnswers
-from models.review_model import ReviewModel
+from app.models.college_model import CollegeModel
+from app.schemas.review_schema import ReviewAnswers
+from app.models.review_model import ReviewModel
 
 class ReviewService:
     """Business logic for handling reviews"""
@@ -52,7 +52,8 @@ class ReviewService:
         review_id = review_submitted.get("id") if isinstance(review_submitted, dict) else None
 
         # Update college's average ratings based on latest reviews
-        avg_scores = ReviewModel().get_avg_ratings(college_slug)
+        ratings_rows = ReviewModel().get_ratings_rows(college_slug)
+        avg_scores = ReviewService._calculate_avg_scores(ratings_rows)
         CollegeModel().update_college(college_slug, {
             "safety_overall": avg_scores.get("safety_score"),
             "inclusivity_overall": avg_scores.get("inclusivity_score"),
@@ -70,5 +71,53 @@ class ReviewService:
             key: value
             for key, value in review.answers.items()
             if key in ReviewService.ALLOWED_INSERT_COLUMNS
+        }
+
+    @staticmethod
+    def _calculate_avg_scores(rows):
+        def _row_avg(values):
+            nums = [v for v in values if v is not None]
+            return sum(nums) / len(nums) if nums else None
+
+        safety_values = [r.get("campus_safety") for r in rows if r.get("campus_safety") is not None]
+        safety_score = sum(safety_values) / len(safety_values) if safety_values else None
+
+        inclusivity_row_avgs = []
+        accessibility_row_avgs = []
+        for r in rows:
+            inclusivity_row_avgs.append(
+                _row_avg([
+                    r.get("peer_inclusivity"),
+                    r.get("institution_inclusivity"),
+                    r.get("student_language"),
+                    r.get("staff_language"),
+                ])
+            )
+            accessibility_row_avgs.append(
+                _row_avg([
+                    r.get("disability_community_access"),
+                    r.get("accommodations_reliability"),
+                    r.get("campus_accessibility"),
+                ])
+            )
+
+        inclusivity_values = [v for v in inclusivity_row_avgs if v is not None]
+        accessibility_values = [v for v in accessibility_row_avgs if v is not None]
+
+        inclusivity_score = (
+            sum(inclusivity_values) / len(inclusivity_values)
+            if inclusivity_values
+            else None
+        )
+        accessibility_score = (
+            sum(accessibility_values) / len(accessibility_values)
+            if accessibility_values
+            else None
+        )
+
+        return {
+            "safety_score": safety_score,
+            "inclusivity_score": inclusivity_score,
+            "accessibility_score": accessibility_score,
         }
     

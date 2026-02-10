@@ -15,19 +15,24 @@ class ReviewModel:
             raise ValueError("Failed to insert review to database")
         return response.data[0]
     
-    def get_avg_ratings(self, college_slug: str):
-        """Get all ratings for a specific college"""
+    def get_ratings_rows(self, college_slug: str):
+        """Get raw rating rows for a specific college"""
         supabase = get_supabase()
         response = (
             supabase.table(get_table_name("reviews"))
             .select(
-                "avg(campus_safety) as safety_score,"
-                "avg(peer_inclusivity+institution_inclusivity+student_language+staff_language) as inclusivity_score,"
-                "avg(disability_community_access+accommodations_reliability+campus_accessibility) as accessibility_score"
+                "campus_safety,"
+                "peer_inclusivity,"
+                "institution_inclusivity,"
+                "student_language,"
+                "staff_language,"
+                "disability_community_access,"
+                "accommodations_reliability,"
+                "campus_accessibility"
             )
             .eq("college_slug", college_slug)
             .execute()
         )
         if not response.data:
             raise ValueError("No ratings found for this college")
-        return response.data[0]
+        return response.data
