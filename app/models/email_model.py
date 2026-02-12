@@ -25,4 +25,7 @@ class EmailModel:
             .insert({"email": email})
             .execute()
         )
+        if not response.data:
+            raise ValueError("Failed to insert email")
+        
         return {"message": "Email added successfully"}
