@@ -3,8 +3,8 @@ Docstring for backend.app.routes.reviews
 """
 
 from fastapi import APIRouter, HTTPException, status
-from services.review_service import ReviewService
-from schemas.review_schema import ReviewAnswers, ReviewResponse
+from app.services.review_service import ReviewService
+from app.schemas.review_schema import ReviewAnswers, ReviewResponse
 
 router = APIRouter()
 """

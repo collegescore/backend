@@ -16,7 +16,7 @@ supabase = get_supabase()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
-        "http://localhost:300",  # local dev frontend port for Create React
+        "http://localhost:3000",  # local dev frontend port for Create React
         # Add production origin here
     ],
     allow_credentials=True,
