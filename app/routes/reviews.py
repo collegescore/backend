@@ -2,11 +2,14 @@
 Docstring for backend.app.routes.reviews
 """
 
+import logging
+
 from fastapi import APIRouter, HTTPException, status
 from app.services.review_service import ReviewService
 from app.schemas.review_schema import ReviewAnswers, ReviewResponse
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 """
 Adding a review:
 
@@ -40,9 +43,10 @@ async def add_review(
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     except Exception as e:
+        logger.exception("Failed to submit review")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to submit review",
+            detail=str(e),
         )
 
 
