@@ -12,10 +12,9 @@ class EmailService:
         if EmailModel.email_exists(email):
             raise ValueError("Email already exists")
 
-        #Add email, if error arrises it will be raised from email_model
-        EmailModel.add_email(email)
+        #return result of inserting email to db
+        return EmailModel.insert_email(email)
 
-        return {"message": "Email added successfully"}
     
     @staticmethod
     def _validate_email(email: str) -> bool:
