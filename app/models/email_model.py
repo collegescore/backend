@@ -17,7 +17,7 @@ class EmailModel:
         return response.data[0]["count"] > 0
     
     '''Given an email, add it to the database'''
-    def add_email(email: str) -> Dict[str, str]:
+    def insert_email(email: str) -> Dict[str, str]:
         supabase = get_supabase()
         response = (
             supabase
