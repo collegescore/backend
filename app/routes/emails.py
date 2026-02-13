@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, status
 
-from backend.app.services.email_service import EmailService
+from app.services.email_service import EmailService
 
 router = APIRouter()
 
