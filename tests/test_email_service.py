@@ -10,19 +10,20 @@ def test_valid_email():
 def test_invalid_email():
     email = "test..email@gmail.com"
     
-    with pytest.raises(ValueError, match="Invalid email"):
-       EmailService._validate_email(email)
+    assert not EmailService._validate_email(email)
 
 def test_add_email_success(monkeypatch):
-    def mock_email_not_exists(self,email):
+    email = "test.email@gmail.com"
+    
+    def mock_email_not_exists(email):
         return False
-    def mock_insert_email(self,email):
+    
+    def mock_insert_email(email):
         return {"message": "Email inserted successfully"}
     
-    monkeypatch.setattr(EmailService, "email_exists", mock_email_not_exists)
-    monkeypatch.setattr(EmailService, "insert_email", mock_insert_email)
+    monkeypatch.setattr(EmailModel, "email_exists", mock_email_not_exists)
+    monkeypatch.setattr(EmailModel, "insert_email", mock_insert_email)
 
-    email = "test.email@gmail.com"
     result = EmailService.add_email(email)
     assert result["message"] == "Email inserted successfully"
 
