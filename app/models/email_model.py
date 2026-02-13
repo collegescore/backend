@@ -8,7 +8,7 @@ class EmailModel:
     def email_exists(email: str) -> bool:
         supabase = get_supabase()
         response = (
-            supabase.from_(get_table_name("emails"))
+            supabase.from_(get_table_name("emailing list"))
             .select("Count(*) as count")
             .eq("email", email)
             .execute()
@@ -20,7 +20,7 @@ class EmailModel:
     def insert_email(email: str) -> Dict[str, str]:
         supabase = get_supabase()
         response = (
-            supabase.from_(get_table_name("emails")).insert({"email": email}).execute()
+            supabase.from_(get_table_name("emailing list")).insert({"email": email}).execute()
         )
         if not response.data:
             raise ValueError("Failed to insert email")
