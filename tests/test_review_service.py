@@ -20,6 +20,35 @@ def test_sanitize_review_data_filters_keys():
     assert "campus_safety" in payload
     assert "not_a_column" not in payload
 
+def test_calculate_avg_scores():
+    rows = [
+        {
+            "campus_safety": 4,
+            "peer_inclusivity": 4,
+            "institution_inclusivity": 3,
+            "student_language": 5,
+            "staff_language": 4,
+            "disability_community_access": 3,
+            "accommodations_reliability": 4,
+            "campus_accessibility": 5,
+        },
+        {
+            "campus_safety": 2,
+            "peer_inclusivity": 2,
+            "institution_inclusivity": 3,
+            "student_language": 1,
+            "staff_language": 2,
+            "disability_community_access": 2,
+            "accommodations_reliability": 2,
+            "campus_accessibility": 2,
+        },
+    ]
+
+    result = ReviewService._calculate_avg_scores(rows)
+
+    assert result["safety_overall"] == pytest.approx(3.0)
+    assert result["inclusivity_overall"] == pytest.approx(3.0)
+    assert result["a11y_overall"] == pytest.approx(3.0)
 
 def test_submit_review_requires_college_slug():
     review = ReviewAnswers(answers={"campus_safety": 4})
