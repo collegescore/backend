@@ -1,4 +1,4 @@
-from backend.app.models.email_model import EmailModel
+from app.models.email_model import EmailModel
 import re
 
 
