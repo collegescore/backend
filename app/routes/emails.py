@@ -1,15 +1,15 @@
 from fastapi import APIRouter, HTTPException, status
-
+from app.schemas.email_schema import EmailPayload
 from app.services.email_service import EmailService
 
 router = APIRouter()
 
 
 @router.post("/emails")
-async def add_email(email: str):
+async def add_email(payload: EmailPayload):
     # Add logic to handle adding the email
     try:
-        result = EmailService.add_email(email)
+        result = EmailService.add_email(payload.email)
         # return service susccess message
         return result
 
