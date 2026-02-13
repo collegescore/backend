@@ -34,15 +34,3 @@ def home():
     return {"message": "Hello from FastAPI backend!"}
 
 
-@app.get("/colleges")
-async def get_colleges():
-    try:
-        response = (
-            supabase.table("colleges")
-            .select("*")
-            .eq("name", "University of Washington-Seattle Campus")
-            .execute()
-        )
-        return {"data": response.data}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
