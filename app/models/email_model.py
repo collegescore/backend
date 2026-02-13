@@ -9,11 +9,11 @@ class EmailModel:
         supabase = get_supabase()
         response = (
             supabase.from_(get_table_name("emailing list"))
-            .select("Count(*) as count")
+            .select("email", count="exact")
             .eq("email", email)
             .execute()
         )
-        return response.data[0]["count"] > 0
+        return (response.count or 0) > 0
 
     """Given an email, add it to the database"""
 
@@ -25,4 +25,4 @@ class EmailModel:
         if not response.data:
             raise ValueError("Failed to insert email")
 
-        return {"message": "Email added successfully"}
+        return {"message": "Email inserted successfully"}
