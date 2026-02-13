@@ -20,6 +20,7 @@ def test_sanitize_review_data_filters_keys():
     assert "campus_safety" in payload
     assert "not_a_column" not in payload
 
+
 def test_calculate_avg_scores():
     rows = [
         {
@@ -49,6 +50,7 @@ def test_calculate_avg_scores():
     assert result["safety_overall"] == pytest.approx(3.0)
     assert result["inclusivity_overall"] == pytest.approx(3.0)
     assert result["a11y_overall"] == pytest.approx(3.0)
+
 
 def test_submit_review_requires_college_slug():
     review = ReviewAnswers(answers={"campus_safety": 4})

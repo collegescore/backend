@@ -32,5 +32,3 @@ app.include_router(reviews.router, prefix="/v0", tags=["Reviews"])
 def home():
     # return the message expected by tests
     return {"message": "Hello from FastAPI backend!"}
-
-
