@@ -1,0 +1,71 @@
+"""
+Docstring for backend.app.routes.reviews
+"""
+
+import logging
+
+from fastapi import APIRouter, HTTPException, status
+from app.services.review_service import ReviewService
+from app.schemas.review_schema import ReviewAnswers, ReviewResponse
+
+router = APIRouter()
+logger = logging.getLogger(__name__)
+"""
+Adding a review:
+
+When a user submits a review, the review is added to the reviews table in the database.
+The college database should then update the average rating for the college based on the new review.
+"""
+
+
+@router.post("/reviews", response_model=ReviewResponse)
+async def add_review(
+    review: ReviewAnswers,
+):  # <-- pydantic in schema validate expected input
+    """Submit a new review"""
+    # At this point, the review data has been validated by the schema
+    # If validation failed, FastAPI will automatically return a 422 Unprocessable Entity response
+    """
+    Frontend sends the answers in the request body as JSON
+        "answers": {
+            "college_slug": "example-college",
+            "campus_safety": 4,
+        }
+    This route receives the review data and passes it to the service layer for processing.
+    The service layer will then sanitize the data and pass to the model to insert it into the database.
+    """
+    try:
+        # Pass to service layer to handle business logic of actual submit
+        result = ReviewService.submit_review(review)
+
+        return result  # return success response and review ID
+
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except Exception as e:
+        logger.exception("Failed to submit review")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(e),
+        )
+
+
+"""
+Getting reviews for the college page:
+
+The /college/[slug] page displays all reviews for a specific college.
+Get all reviews from the review table for the specific college and display them on the page.
+"""
+
+"""
+Review filters:
+
+Filter and sort reviews
+"""
+
+
+"""
+Not in this route:
+[] review aggregates --> part of the college route
+[] college filtering --> part of the search route
+"""
