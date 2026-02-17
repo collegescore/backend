@@ -5,7 +5,7 @@ from typing import Dict
 class EmailModel:
     """Given an email, check if it exists in the database"""
 
-    def email_exists(email: str) -> bool:
+    def email_exists(self, email: str) -> bool:
         supabase = get_supabase()
         response = (
             supabase.from_(get_table_name("emailing list"))
@@ -17,7 +17,7 @@ class EmailModel:
 
     """Given an email, add it to the database"""
 
-    def insert_email(email: str) -> Dict[str, str]:
+    def insert_email(self, email: str) -> Dict[str, str]:
         supabase = get_supabase()
         response = (
             supabase.from_(get_table_name("emailing list"))
