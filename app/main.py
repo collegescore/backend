@@ -17,7 +17,8 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "http://localhost:3000",  # local dev frontend port for Create React
-        # Add production origin here
+        "https://collegescore.org",  # production domain
+        "https://www.collegescore.org",  # the www version
     ],
     allow_credentials=True,
     allow_methods=["*"],
