@@ -17,10 +17,10 @@ def test_invalid_email():
 def test_add_email_success(monkeypatch):
     email = "test.email@gmail.com"
 
-    def mock_email_not_exists(email):
+    def mock_email_not_exists(self, email):
         return False
 
-    def mock_insert_email(email):
+    def mock_insert_email(self, email):
         return {"message": "Email inserted successfully"}
 
     monkeypatch.setattr(EmailModel, "email_exists", mock_email_not_exists)

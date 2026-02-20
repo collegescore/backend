@@ -10,11 +10,11 @@ class EmailService:
             raise ValueError("Invalid email")
 
         # if email already exists in the database, raise an error
-        if EmailModel.email_exists(email):
+        if EmailModel().email_exists(email):
             raise ValueError("Email already exists")
 
         # return result of inserting email to db
-        return EmailModel.insert_email(email)
+        return EmailModel().insert_email(email)
 
     @staticmethod
     def _validate_email(email: str) -> bool:

@@ -10,7 +10,7 @@ def test_email_not_exists():
     # ensure email not currently in table
     supabase.table(email_table).delete().eq("email", email).execute()
 
-    email_exists = EmailModel.email_exists(email)
+    email_exists = EmailModel().email_exists(email)
     assert not email_exists
 
 
@@ -23,7 +23,7 @@ def test_email_insert():
     supabase.table(email_table).delete().eq("email", email).execute()
 
     # add email
-    inserted = EmailModel.insert_email(email)
+    inserted = EmailModel().insert_email(email)
     assert "message" in inserted
     assert inserted["message"] == "Email inserted successfully"
 
@@ -40,10 +40,10 @@ def test_email_exists():
     supabase.table(email_table).delete().eq("email", email).execute()
 
     # add email
-    EmailModel.insert_email(email)
+    EmailModel().insert_email(email)
 
     # ensure added email is found
-    email_exists = EmailModel.email_exists(email)
+    email_exists = EmailModel().email_exists(email)
     assert email_exists
 
     # Cleanup
