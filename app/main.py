@@ -28,6 +28,7 @@ app.add_middleware(
 # Routes
 app.include_router(reviews.router, prefix="/v0", tags=["Reviews"])
 app.include_router(emails.router, prefix="/v0", tags=["Emails"])
+app.include_router(colleges.router, prefix="/v0", tags=["Colleges"])
 
 
 @app.get("/")
