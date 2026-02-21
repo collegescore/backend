@@ -2,7 +2,7 @@ from fastapi import FastAPI, HTTPException
 from app.db import get_supabase
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
-from app.routes import reviews, emails
+from app.routes import reviews, emails, colleges
 
 # Load environment variables
 load_dotenv()

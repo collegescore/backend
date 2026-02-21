@@ -30,3 +30,19 @@ class CollegeModel:
         if not response.data:
             raise ValueError("Failed to update college")
         return response.data[0]
+    
+    def get_top_9_by_a11y(self):
+        """
+        Fetches 9 colleges with the top a11y_overall scores.
+        If there are any ties, the tied colleges are sorted alphabetically by name.
+        """
+        supabase = get_supabase()
+        response = (
+            supabase.table(get_table_name("colleges"))
+            .select("*")
+            .order("a11y_overall", desc=True)
+            .order("name", desc=False)
+            .limit(9)
+            .execute()
+        )
+        return response.data
