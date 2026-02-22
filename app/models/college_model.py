@@ -40,6 +40,7 @@ class CollegeModel:
         response = (
             supabase.table(get_table_name("colleges"))
             .select("*")
+            .not_.is_("a11y_overall", "null")
             .order("a11y_overall", desc=True)
             .order("name", desc=False)
             .limit(9)
