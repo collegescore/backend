@@ -1,5 +1,6 @@
 from app.models.college_model import CollegeModel
 
+
 class CollegeService:
     """Business logic for college-related data"""
 

@@ -1,6 +1,7 @@
 from pydantic import BaseModel
 from typing import Optional
 
+
 class CollegeShortResponse(BaseModel):
     slug: str
     name: str
