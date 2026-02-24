@@ -1,7 +1,9 @@
 from app.db import get_supabase, get_table_name
 from typing import Dict
 
-from backend.app.schemas.college_schema import CollegeSearchRequest
+from app.schemas.college_schema import CollegeSearchRequest
+
+
 
 
 class CollegeModel:

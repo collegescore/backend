@@ -1,5 +1,5 @@
 from app.models.college_model import CollegeModel
-from backend.app.schemas.college_schema import CollegeSearchRequest
+from app.schemas.college_schema import CollegeSearchRequest
 
 
 class CollegeService:

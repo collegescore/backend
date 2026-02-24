@@ -1,4 +1,4 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from app.services.college_service import CollegeService
 from app.schemas.college_schema import CollegeSearchRequest, CollegeShortResponse
 from typing import List, Optional
