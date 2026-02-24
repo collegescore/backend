@@ -1,3 +1,4 @@
+from dataclasses import Field
 from pydantic import BaseModel
 from typing import Optional
 
@@ -14,3 +15,11 @@ class CollegeShortResponse(BaseModel):
 
     class Config:
         from_attributes = True
+
+class CollegeSearchRequest(BaseModel):
+    sort_by: str = "a11y_high_low"
+    state: Optional[str] = None
+    has_cultural_center: Optional[bool] = None
+    min_safety: float = Field(0, ge=0, le=5)
+    min_inclusivity: float = Field(0, ge=0, le=5)
+    limit: int = 12

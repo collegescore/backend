@@ -1,6 +1,8 @@
 from app.db import get_supabase, get_table_name
 from typing import Dict
 
+from backend.app.schemas.college_schema import CollegeSearchRequest
+
 
 class CollegeModel:
     """Database operations for colleges"""
@@ -46,4 +48,32 @@ class CollegeModel:
             .limit(12)
             .execute()
         )
+        return response.data
+    
+    def search_colleges(self, criteria: CollegeSearchRequest):
+        supabase = get_supabase()
+        query = supabase.table(get_table_name("colleges")).select("*")
+
+        # Always filter out nulls for a clean search result
+        query = query.not_.is_("a11y_overall", "null")
+
+        if criteria.state:
+            query = query.eq("state", criteria.state)
+        
+        if criteria.has_cultural_center:
+            query = query.eq("has_disability_cultural_center", True)
+
+        if criteria.min_safety > 0:
+            query = query.gte("safety_overall", criteria.min_safety)
+
+        if criteria.min_inclusivity > 0:
+            query = query.gte("inclusivity_overall", criteria.min_inclusivity)
+
+        # Sorting logic mapping
+        if criteria.sort_by == "a11y_high_low":
+            query = query.order("a11y_overall", desc=True)
+        elif criteria.sort_by == "alphabetical":
+            query = query.order("name", desc=False)
+
+        response = query.limit(criteria.limit).execute()
         return response.data
