@@ -4,8 +4,6 @@ from typing import Dict
 from app.schemas.college_schema import CollegeSearchRequest
 
 
-
-
 class CollegeModel:
     """Database operations for colleges"""
 
@@ -51,7 +49,7 @@ class CollegeModel:
             .execute()
         )
         return response.data
-    
+
     def search_colleges(self, criteria: CollegeSearchRequest):
         supabase = get_supabase()
         query = supabase.table(get_table_name("colleges")).select("*")
@@ -61,8 +59,8 @@ class CollegeModel:
 
         if criteria.state:
             query = query.eq("state", criteria.state)
-        
-        # if this box is unchecked, we want to return colleges with and 
+
+        # if this box is unchecked, we want to return colleges with and
         # without disability cultural centers. So only if the box is checked true do we need to filter.
         if criteria.has_cultural_center is True:
             query = query.eq("dcc", True)

@@ -10,6 +10,7 @@ router = APIRouter(prefix="/colleges", tags=["Colleges"])
 async def get_top_a11y_colleges():
     return CollegeService.get_initial_search_colleges()
 
+
 @router.get("/search")
 async def search_colleges(params: CollegeSearchRequest = Depends()):
     # FastAPI's Depends() with a Pydantic model allows /search?state=CA...

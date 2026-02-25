@@ -15,6 +15,7 @@ class CollegeShortResponse(BaseModel):
     class Config:
         from_attributes = True
 
+
 class CollegeSearchRequest(BaseModel):
     sort_by: str = "a11y_high_low"
     state: Optional[str] = None
