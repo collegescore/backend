@@ -62,7 +62,9 @@ class CollegeModel:
         if criteria.state:
             query = query.eq("state", criteria.state)
         
-        if criteria.has_cultural_center:
+        # if this box is unchecked, we want to return colleges with and 
+        # without disability cultural centers. So only if the box is checked true do we need to filter.
+        if criteria.has_cultural_center is True:
             query = query.eq("has_disability_cultural_center", True)
 
         if criteria.min_safety > 0:
