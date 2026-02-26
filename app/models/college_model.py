@@ -35,7 +35,7 @@ class CollegeModel:
 
     def filter_colleges(self, criteria: FilterCollegesRequest, table_query=None):
         """
-        table_query: optional parameter used for testing. 
+        table_query: optional parameter used for testing.
         If None, we use the real Supabase table.
         """
         # Use real Supabase if no test table passed in
