@@ -19,7 +19,7 @@ class CollegeShortResponse(BaseModel):
 class CollegeSearchRequest(BaseModel):
     sort_by: str = "a11y_high_low"
     state: Optional[str] = None
-    has_cultural_center: Optional[bool] = None
+    has_disability_cultural_center: Optional[bool] = None
     min_safety: float = 0.0
     min_inclusivity: float = 0.0
     limit: int = 12
