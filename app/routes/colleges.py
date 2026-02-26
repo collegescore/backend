@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends
 from app.services.college_service import CollegeService
-from app.schemas.college_schema import CollegeSearchRequest, CollegeShortResponse
+from app.schemas.college_schema import FilterCollegesRequest, CollegeShortResponse
 from typing import List, Optional
 
 router = APIRouter(prefix="/colleges", tags=["Colleges"])
@@ -12,6 +12,6 @@ async def get_top_a11y_colleges():
 
 
 @router.get("/search")
-async def search_colleges(params: CollegeSearchRequest = Depends()):
+async def filter_colleges(params: FilterCollegesRequest = Depends()):
     # FastAPI's Depends() with a Pydantic model allows /search?state=CA...
-    return CollegeService.search_colleges(params)
+    return CollegeService.filter_colleges(params)

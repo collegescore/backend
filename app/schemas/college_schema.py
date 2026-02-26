@@ -16,7 +16,7 @@ class CollegeShortResponse(BaseModel):
         from_attributes = True
 
 
-class CollegeSearchRequest(BaseModel):
+class FilterCollegesRequest(BaseModel):
     sort_by: str = "a11y_high_low"
     state: Optional[str] = None
     has_disability_cultural_center: Optional[bool] = None

@@ -1,5 +1,5 @@
 from app.models.college_model import CollegeModel
-from app.schemas.college_schema import CollegeSearchRequest
+from app.schemas.college_schema import FilterCollegesRequest
 
 
 class CollegeService:
@@ -14,6 +14,6 @@ class CollegeService:
         return CollegeModel().get_top_12_by_a11y()
 
     @staticmethod
-    def search_colleges(criteria: CollegeSearchRequest):
+    def filter_colleges(criteria: FilterCollegesRequest):
         # Business logic goes here (e.g., logging searches, modifying criteria)
-        return CollegeModel().search_colleges(criteria)
+        return CollegeModel().filter_colleges(criteria)

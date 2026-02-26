@@ -1,7 +1,7 @@
 from app.db import get_supabase, get_table_name
 from typing import Dict
 
-from app.schemas.college_schema import CollegeSearchRequest
+from app.schemas.college_schema import FilterCollegesRequest
 
 
 class CollegeModel:
@@ -50,7 +50,15 @@ class CollegeModel:
         )
         return response.data
 
-    def search_colleges(self, criteria: CollegeSearchRequest):
+    def filter_colleges(self, criteria: FilterCollegesRequest):
+        """
+        Returns colleges that match the given filter criteria. 
+        The criteria can include:
+        -Sorting by a11y_overall (high to low) or alphabetically by name
+        -Filtering by state (e.g., only show colleges in CA)
+        -Filtering for colleges that have a disability cultural center
+        -Filtering for colleges with minimum safety and inclusivity scores
+        """
         supabase = get_supabase()
         query = supabase.table(get_table_name("colleges")).select("*")
 
