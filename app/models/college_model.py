@@ -35,8 +35,15 @@ class CollegeModel:
 
     def filter_colleges(self, criteria: FilterCollegesRequest, table_query=None):
         """
+        Filter colleges based on the given criteria.
+        criteria can include:
+        -Sorting by a11y_overall (high to low) or alphabetically by name
+        -Filtering by state (e.g., only show colleges in CA)
+        -Filtering for colleges that have a disability cultural center
+        -Filtering for colleges with minimum safety and inclusivity scores
+
         table_query: optional parameter used for testing.
-        If None, we use the real Supabase table.
+        If None, we use the Supabase table.
         """
         # Use real Supabase if no test table passed in
         if table_query is None:
