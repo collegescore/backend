@@ -34,6 +34,8 @@ jobs:
   run-unit-tests:
     docker:
       - image: cimg/python:3.13
+    environment:
+      USE_TEST_TABLES: "True"
     steps:
       - checkout
       - run:
