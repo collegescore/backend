@@ -34,10 +34,6 @@ jobs:
   run-unit-tests:
     docker:
       - image: cimg/python:3.13
-    environment:
-      USE_TEST_TABLES: "True"
-      SUPABASE_URL: "https://fake.supabase.co"
-      SUPABASE_KEY: "fake-key-string"
     steps:
       - checkout
       - run:
