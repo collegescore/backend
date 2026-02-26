@@ -52,7 +52,7 @@ class CollegeModel:
 
     def filter_colleges(self, criteria: FilterCollegesRequest):
         """
-        Returns colleges that match the given filter criteria. 
+        Returns colleges that match the given filter criteria.
         The criteria can include:
         -Sorting by a11y_overall (high to low) or alphabetically by name
         -Filtering by state (e.g., only show colleges in CA)
