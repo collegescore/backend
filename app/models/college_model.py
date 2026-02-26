@@ -33,26 +33,21 @@ class CollegeModel:
             raise ValueError("Failed to update college")
         return response.data[0]
 
-    def filter_colleges(self, criteria: FilterCollegesRequest):
+    def filter_colleges(self, criteria: FilterCollegesRequest, table_query=None):
         """
-        Returns colleges that match the given filter criteria.
-        The criteria can include:
-        -Sorting by a11y_overall (high to low) or alphabetically by name
-        -Filtering by state (e.g., only show colleges in CA)
-        -Filtering for colleges that have a disability cultural center
-        -Filtering for colleges with minimum safety and inclusivity scores
+        table_query: optional parameter used for testing. 
+        If None, we use the real Supabase table.
         """
-        supabase = get_supabase()
-        query = supabase.table(get_table_name("colleges")).select("*")
+        # Use real Supabase if no test table passed in
+        if table_query is None:
+            supabase = get_supabase()
+            table_query = supabase.table(get_table_name("colleges")).select("*")
 
-        # Always filter out nulls for a clean search result
-        query = query.not_.is_("a11y_overall", "null")
+        query = table_query.not_.is_("a11y_overall", "null")
 
         if criteria.state:
             query = query.eq("state", criteria.state)
 
-        # if this box is unchecked, we want to return colleges with and
-        # without disability cultural centers. So only if the box is checked true do we need to filter.
         if criteria.has_disability_cultural_center is True:
             query = query.eq("dcc", True)
 
@@ -62,7 +57,6 @@ class CollegeModel:
         if criteria.min_inclusivity > 0:
             query = query.gte("inclusivity_overall", criteria.min_inclusivity)
 
-        # Sorting logic mapping
         if criteria.sort_by == "a11y_high_low":
             query = query.order("a11y_overall", desc=True)
         elif criteria.sort_by == "alphabetical":
