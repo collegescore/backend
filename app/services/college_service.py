@@ -15,4 +15,16 @@ class CollegeService:
         -Filtering for colleges that have a disability cultural center
         -Filtering for colleges with minimum safety and inclusivity scores
         """
-        return CollegeModel().filter_colleges(criteria)
+        raw_data = CollegeModel().filter_colleges(criteria)
+        formatted_colleges = []
+        for college in raw_data:
+            # Move the flat keys into the nested 'ratings' dictionary to match what
+            # the frontend expects
+            college["ratings"] = {
+                "a11y_overall": college.get("a11y_overall"),
+                "safety_overall": college.get("safety_overall"),
+                "inclusivity_overall": college.get("inclusivity_overall"),
+            }
+            formatted_colleges.append(college)
+            
+        return formatted_colleges

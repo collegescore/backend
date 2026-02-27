@@ -1,15 +1,17 @@
 from pydantic import BaseModel, Field
 from typing import Optional
 
+class Ratings(BaseModel):
+    a11y_overall: Optional[float] = None
+    safety_overall: Optional[float] = None
+    inclusivity_overall: Optional[float] = None
 
 class CollegeShortResponse(BaseModel):
     slug: str
     name: str
     city: str
     state: str
-    a11y_overall: Optional[float] = 0.0
-    safety_overall: Optional[float] = 0.0
-    inclusivity_overall: Optional[float] = 0.0
+    ratings: Ratings
     num_reviews: int = 0
 
     class Config:
