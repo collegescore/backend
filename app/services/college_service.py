@@ -26,5 +26,5 @@ class CollegeService:
                 "inclusivity_overall": college.get("inclusivity_overall"),
             }
             formatted_colleges.append(college)
-            
+
         return formatted_colleges
