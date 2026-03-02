@@ -46,7 +46,7 @@ class CollegeModel:
         supabase = get_supabase()
         table_query = supabase.table(get_table_name("colleges")).select("*")
 
-        query = table_query.not_.is_("a11y_overall", "null")
+        query = table_query
 
         if criteria.state:
             query = query.eq("state", criteria.state)
@@ -66,4 +66,23 @@ class CollegeModel:
             query = query.order("name", desc=False)
 
         response = query.limit(criteria.limit).execute()
-        return response.data
+        results = response.data
+
+        # secondadry sorting for a11y_high_low to ensure unrated colleges come last in sorting
+        # default sort by desc puts None/Null values first because it assumes null is larger than everything,
+        # so we add some cleanup here to make sure unrated colleges come last in a11y_high_low sorting.
+        if criteria.sort_by == "a11y_high_low":
+            results.sort(
+                key=lambda x: (
+                    # First tie-breaker: Is it unrated? (True/1 goes after False/0)
+                    x.get("a11y_overall") in [None],
+                    # Second tie-breaker: The actual score (Negated for High-to-Low)
+                    -(
+                        float(x.get("a11y_overall"))
+                        if x.get("a11y_overall") not in [None, "-"]
+                        else 0
+                    ),
+                )
+            )
+
+        return results

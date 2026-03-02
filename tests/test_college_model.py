@@ -81,7 +81,7 @@ def test_update_college_avgs():
     assert update_avgs.get("a11y_overall") == 3.5
 
 
-def test_filter_colleges_by_state(db_required):
+def test_filter_colleges_by_state():
     supabase = get_supabase()
     table = get_table_name("colleges")
     model = CollegeModel()
@@ -121,7 +121,7 @@ def test_filter_colleges_by_state(db_required):
         supabase.table(table).delete().in_("slug", slugs).execute()
 
 
-def test_filter_colleges_dcc_only(db_required):
+def test_filter_colleges_dcc_only():
     supabase = get_supabase()
     table = get_table_name("colleges")
     model = CollegeModel()
@@ -161,7 +161,7 @@ def test_filter_colleges_dcc_only(db_required):
         supabase.table(table).delete().in_("slug", slugs).execute()
 
 
-def test_filter_colleges_safety_threshold(db_required):
+def test_filter_colleges_safety_threshold():
     supabase = get_supabase()
     table = get_table_name("colleges")
     model = CollegeModel()
@@ -197,5 +197,60 @@ def test_filter_colleges_safety_threshold(db_required):
         slug_results = [c["slug"] for c in results]
         assert "safe-college" in slug_results
         assert "unsafe-college" not in slug_results
+    finally:
+        supabase.table(table).delete().in_("slug", slugs).execute()
+
+
+def test_filter_colleges_sort_a11y_high_low_with_nulls():
+    supabase = get_supabase()
+    table = get_table_name("colleges")
+    model = CollegeModel()
+
+    # Use a unique state "ZZ" so we can be sure we're only testing against the colleges we
+    # just inserted and not the rest of the DB
+    slugs = ["test-high", "test-low", "test-null"]
+    test_state = "ZZ"
+
+    supabase.table(table).delete().in_("slug", slugs).execute()
+
+    supabase.table(table).insert(
+        [
+            {
+                "slug": "test-low",
+                "name": "Low Score",
+                "state": test_state,
+                "city": "Test City",
+                "a11y_overall": 1.0,
+            },
+            {
+                "slug": "test-high",
+                "name": "High Score",
+                "state": test_state,
+                "city": "Test City",
+                "a11y_overall": 5.0,
+            },
+            {
+                "slug": "test-null",
+                "name": "Unrated",
+                "state": test_state,
+                "city": "Test City",
+                "a11y_overall": None,
+            },
+        ]
+    ).execute()
+
+    try:
+        # Filter by the test_state to ignore the rest of the DB
+        criteria = FilterCollegesRequest(state=test_state, sort_by="a11y_high_low")
+        results = model.filter_colleges(criteria)
+
+        # results should contain only the 3 colleges
+        assert len(results) == 3
+
+        # Verify our sort pushed NULL to the bottom:
+        assert results[0]["slug"] == "test-high"  # 5.0 first
+        assert results[1]["slug"] == "test-low"  # 1.0 second
+        assert results[2]["slug"] == "test-null"  # NULL last
+
     finally:
         supabase.table(table).delete().in_("slug", slugs).execute()
