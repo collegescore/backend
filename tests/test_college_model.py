@@ -129,7 +129,6 @@ def test_filter_colleges_dcc_only(db_required):
     slugs = ["test-dcc-true", "test-dcc-false"]
     supabase.table(table).delete().in_("slug", slugs).execute()
 
-    # ADDED 'city' to the payload here
     supabase.table(table).insert(
         [
             {
