@@ -89,7 +89,7 @@ def test_filter_colleges_by_state(db_required):
     slugs = ["test-ca", "test-ny"]
     supabase.table(table).delete().in_("slug", slugs).execute()
 
-    # ADDED 'city' to the payload here
+    # add fake colleges with different states to table to test filtering
     supabase.table(table).insert(
         [
             {
