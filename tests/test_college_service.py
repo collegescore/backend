@@ -1,0 +1,82 @@
+import pytest
+from app.services.college_service import CollegeService
+from app.schemas.college_schema import FilterCollegesRequest
+from app.models import college_model
+
+# We define "raw" mock data as it would come from Supabase-- all columns at top level.
+# (does not have the nested 'ratings' structure yet).
+MOCK_RAW_DATA = [
+    {
+        "slug": "stanford",
+        "name": "Stanford University",
+        "city": "Stanford",
+        "state": "CA",
+        "a11y_overall": 4.8,
+        "safety_overall": 4.2,
+        "inclusivity_overall": 4.5,
+        "num_reviews": 10
+    },
+    {
+        "slug": "bad-data-college",
+        "name": "Missing Ratings College",
+        "city": "Somewhere",
+        "state": "NY",
+        "a11y_overall": None, # Testing how we handle Nulls
+        "safety_overall": 3.0,
+        "num_reviews": 0
+        # inclusivity_overall missing entirely
+    }
+]
+
+def test_filter_colleges_nesting_logic(monkeypatch):
+    """
+    Verifies that the service correctly transforms flat DB rows 
+    into the nested 'ratings' structure the frontend expects.
+    """
+    # Mock the Model's return value
+    def mock_filter(self, criteria):
+        return MOCK_RAW_DATA
+
+    monkeypatch.setattr(college_model.CollegeModel, "filter_colleges", mock_filter)
+
+    criteria = FilterCollegesRequest(state="CA")
+    results = CollegeService.filter_colleges(criteria)
+
+    # Assertions for the first college
+    stanford = results[0]
+    assert "ratings" in stanford
+    assert stanford["ratings"]["a11y_overall"] == 4.8
+    assert stanford["ratings"]["safety_overall"] == 4.2
+    assert stanford["name"] == "Stanford University"
+    
+    # Verify the flat keys were not deleted (or check if you want them gone)
+    # Usually, we keep them or let the Schema filter them out later.
+    assert "a11y_overall" in stanford 
+
+def test_filter_colleges_handles_missing_keys(monkeypatch):
+    """
+    Verifies that if the DB returns rows with missing keys, 
+    the service doesn't crash and provides None.
+    """
+    def mock_filter(self, criteria):
+        return [MOCK_RAW_DATA[1]] # The college with missing inclusivity
+
+    monkeypatch.setattr(college_model.CollegeModel, "filter_colleges", mock_filter)
+
+    results = CollegeService.filter_colleges(FilterCollegesRequest())
+    
+    ratings = results[0]["ratings"]
+    assert ratings["a11y_overall"] is None
+    assert ratings["inclusivity_overall"] is None # .get() handles missing keys gracefully
+    assert ratings["safety_overall"] == 3.0
+
+def test_filter_colleges_empty_results(monkeypatch):
+    """Tests service behavior when no colleges match criteria."""
+    def mock_filter(self, criteria):
+        return []
+
+    monkeypatch.setattr(college_model.CollegeModel, "filter_colleges", mock_filter)
+
+    results = CollegeService.filter_colleges(FilterCollegesRequest(state="ZZ"))
+    assert results == []
+    assert len(results) == 0
