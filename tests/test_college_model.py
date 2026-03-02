@@ -170,7 +170,6 @@ def test_filter_colleges_safety_threshold(db_required):
     slugs = ["safe-college", "unsafe-college"]
     supabase.table(table).delete().in_("slug", slugs).execute()
 
-    # ADDED 'city' to the payload here
     supabase.table(table).insert(
         [
             {
