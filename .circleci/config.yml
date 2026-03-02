@@ -55,8 +55,6 @@ jobs:
             . venv/bin/activate
             pip install --upgrade pip
             pip install -r requirements_dev.txt
-            export SUPABASE_URL="https://fake.supabase.co"
-            export SUPABASE_KEY="fake-key"
             pytest tests/ -v 
 
 workflows:
