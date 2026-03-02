@@ -37,10 +37,17 @@ jobs:
     steps:
       - checkout
       - run:
-          name: "Debug DNS"
+          name: "Debug Supabase Connection"
           command: |
-            # This will tell us if CircleCI can even see the domain
-            ping -c 3 $(echo $SUPABASE_URL | sed -e 's|^[^/]*//||' -e 's|/.*$||')
+            # 1. Print the URL (hidden with 'sed' to protect your ID, but showing the start/end)
+            echo "URL starts with: ${SUPABASE_URL:0:8}"
+            echo "URL ends with: ${SUPABASE_URL: -1}"
+            
+            # 2. Check if the URL has quotes (this is the #1 culprit)
+            if [[ $SUPABASE_URL == \"* ]]; then echo "ERROR: URL has leading quotes!"; fi
+
+            # 3. Try to resolve the hostname using python's socket library
+            python3 -c "import socket, urllib.parse; print('Resolving:', urllib.parse.urlparse('$SUPABASE_URL').hostname); print(socket.gethostbyname(urllib.parse.urlparse('$SUPABASE_URL').hostname))"
       - run:
           name: Install dependencies and run all unit tests
           command: |
