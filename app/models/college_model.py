@@ -33,7 +33,7 @@ class CollegeModel:
             raise ValueError("Failed to update college")
         return response.data[0]
 
-    def filter_colleges(self, criteria: FilterCollegesRequest, table_query=None):
+    def filter_colleges(self, criteria: FilterCollegesRequest):
         """
         Filter colleges based on the given criteria.
         criteria can include:
@@ -41,9 +41,6 @@ class CollegeModel:
         -Filtering by state (e.g., only show colleges in CA)
         -Filtering for colleges that have a disability cultural center
         -Filtering for colleges with minimum safety and inclusivity scores
-
-        table_query: optional parameter used for testing.
-        If None, we use the Supabase table.
         """
         # Use real Supabase if no test table passed in
         if table_query is None:
