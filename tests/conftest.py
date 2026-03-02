@@ -22,7 +22,6 @@ def _skip_if_no_test_tables():
 
 
 # Ensure tests that require test tables are skipped if not enabled
-@pytest.fixture
-def db_required():
-    """Fixture to be used only by tests that need a real Supabase connection"""
+@pytest.fixture(autouse=True)
+def _require_test_tables():
     _skip_if_no_test_tables()
