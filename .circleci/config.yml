@@ -37,6 +37,11 @@ jobs:
     steps:
       - checkout
       - run:
+          name: "Debug DNS"
+          command: |
+            # This will tell us if CircleCI can even see the domain
+            ping -c 3 $(echo $SUPABASE_URL | sed -e 's|^[^/]*//||' -e 's|/.*$||')
+      - run:
           name: Install dependencies and run all unit tests
           command: |
             python -m venv venv
