@@ -42,10 +42,9 @@ class CollegeModel:
         -Filtering for colleges that have a disability cultural center
         -Filtering for colleges with minimum safety and inclusivity scores
         """
-        # Use real Supabase if no test table passed in
-        if table_query is None:
-            supabase = get_supabase()
-            table_query = supabase.table(get_table_name("colleges")).select("*")
+
+        supabase = get_supabase()
+        table_query = supabase.table(get_table_name("colleges")).select("*")
 
         query = table_query.not_.is_("a11y_overall", "null")
 
