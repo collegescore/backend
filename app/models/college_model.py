@@ -44,45 +44,46 @@ class CollegeModel:
         """
 
         supabase = get_supabase()
-        table_query = supabase.table(get_table_name("colleges")).select("*")
+        table = supabase.table(get_table_name("colleges"))
 
-        query = table_query
+        # Helper to apply the common filters (state, dcc, safety, etc.)
+        def apply_base_filters(q):
+            if criteria.state:
+                q = q.eq("state", criteria.state)
+            if criteria.has_disability_cultural_center is True:
+                q = q.eq("dcc", True)
+            if criteria.min_safety > 0:
+                q = q.gte("safety_overall", criteria.min_safety)
+            if criteria.min_inclusivity > 0:
+                q = q.gte("inclusivity_overall", criteria.min_inclusivity)
+            return q
 
-        if criteria.state:
-            query = query.eq("state", criteria.state)
-
-        if criteria.has_disability_cultural_center is True:
-            query = query.eq("dcc", True)
-
-        if criteria.min_safety > 0:
-            query = query.gte("safety_overall", criteria.min_safety)
-
-        if criteria.min_inclusivity > 0:
-            query = query.gte("inclusivity_overall", criteria.min_inclusivity)
-
+        # SPECIAL HANDLING: Accessibility High-to-Low
         if criteria.sort_by == "a11y_high_low":
-            query = query.order("a11y_overall", desc=True)
-        elif criteria.sort_by == "alphabetical":
+            # 1. First, try to fill the 12 slots with ONLY colleges that have ratings
+            rated_query = apply_base_filters(table.select("*"))
+            rated_query = rated_query.not_.is_("a11y_overall", "null").order(
+                "a11y_overall", desc=True
+            )
+            rated_res = rated_query.limit(criteria.limit).execute()
+
+            final_results = rated_res.data
+
+            # 2. If we found fewer than 12 rated colleges, fill the rest with unrated ones
+            if len(final_results) < criteria.limit:
+                remaining_slots = criteria.limit - len(final_results)
+                unrated_query = apply_base_filters(table.select("*"))
+                unrated_query = unrated_query.is_("a11y_overall", "null").order(
+                    "name", desc=False
+                )
+                unrated_res = unrated_query.limit(remaining_slots).execute()
+                final_results.extend(unrated_res.data)
+
+            return final_results
+
+        query = apply_base_filters(table.select("*"))
+        if criteria.sort_by == "alphabetical":
             query = query.order("name", desc=False)
 
         response = query.limit(criteria.limit).execute()
-        results = response.data
-
-        # secondadry sorting for a11y_high_low to ensure unrated colleges come last in sorting
-        # default sort by desc puts None/Null values first because it assumes null is larger than everything,
-        # so we add some cleanup here to make sure unrated colleges come last in a11y_high_low sorting.
-        if criteria.sort_by == "a11y_high_low":
-            results.sort(
-                key=lambda x: (
-                    # First tie-breaker: Is it unrated? (True/1 goes after False/0)
-                    x.get("a11y_overall") in [None],
-                    # Second tie-breaker: The actual score (Negated for High-to-Low)
-                    -(
-                        float(x.get("a11y_overall"))
-                        if x.get("a11y_overall") not in [None, "-"]
-                        else 0
-                    ),
-                )
-            )
-
-        return results
+        return response.data
