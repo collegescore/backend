@@ -4,6 +4,7 @@
 # ensure type safety and consistency
 from pydantic import BaseModel
 from typing import Dict, Union, Optional, List
+from college_schema import Ratings
 
 AnswerValue = Union[str, int, bool, List[str], None]
 
@@ -15,3 +16,14 @@ class ReviewAnswers(BaseModel):
 class ReviewResponse(BaseModel):
     message: str
     id: Optional[str] = None
+
+class ReviewStructure(BaseModel):
+    college_slug: str
+    review_date: str
+    share_accommodations: Optional[str] = None
+    share_positive: Optional[str] = None
+    share_groups: Optional[str] = None
+    ratings: Ratings
+    identities: Optional[List[str]] = None
+
+
