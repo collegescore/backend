@@ -55,8 +55,8 @@ Getting reviews for the college page:
 
 The /college/[slug] page displays all reviews for a specific college.
 Get all reviews from the review table for the specific college and display them on the page.
-
-@router.get("/colleges/{slug}/reviews", response_model=List[ReviewResponse])
+"""
+@router.get("/colleges/{slug}/reviews")
 async def get_college_reviews(slug: str):
     #Get all reviews for a specific college
     try:
@@ -69,7 +69,7 @@ async def get_college_reviews(slug: str):
             detail=str(e),
         )
 
-"""
+
 """
 Review filters:
 
