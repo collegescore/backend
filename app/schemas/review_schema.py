@@ -21,6 +21,7 @@ class ReviewStructure(BaseModel):
     college_slug: str
     review_date: str
     share_accommodations: Optional[str] = None
+    share_challenges: Optional[str] = None
     share_positive: Optional[str] = None
     share_groups: Optional[str] = None
     ratings: Ratings
