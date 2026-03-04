@@ -1,5 +1,6 @@
 from app.db import get_supabase, get_table_name
 from app.models.college_model import CollegeModel
+from app.schemas.college_schema import FilterCollegesRequest
 import pytest
 
 
@@ -78,3 +79,257 @@ def test_update_college_avgs():
     assert update_avgs.get("safety_overall") == 4.5
     assert update_avgs.get("inclusivity_overall") == 4.5
     assert update_avgs.get("a11y_overall") == 3.5
+
+
+def test_filter_colleges_by_state():
+    supabase = get_supabase()
+    table = get_table_name("colleges")
+    model = CollegeModel()
+
+    slugs = ["test-ca", "test-ny"]
+    supabase.table(table).delete().in_("slug", slugs).execute()
+
+    # add fake colleges with different states to table to test filtering
+    supabase.table(table).insert(
+        [
+            {
+                "slug": "test-ca",
+                "name": "CA College",
+                "state": "CA",
+                "city": "Los Angeles",
+                "a11y_overall": 4,
+            },
+            {
+                "slug": "test-ny",
+                "name": "NY College",
+                "state": "NY",
+                "city": "New York",
+                "a11y_overall": 4,
+            },
+        ]
+    ).execute()
+
+    try:
+        criteria = FilterCollegesRequest(state="CA")
+        results = model.filter_colleges(criteria)
+
+        # Only check the ones we just inserted to avoid noise from existing DB data
+        filtered_test_slugs = [c for c in results if c["slug"] in slugs]
+        assert len(filtered_test_slugs) == 1
+        assert filtered_test_slugs[0]["state"] == "CA"
+    finally:
+        supabase.table(table).delete().in_("slug", slugs).execute()
+
+
+def test_filter_colleges_dcc_only():
+    supabase = get_supabase()
+    table = get_table_name("colleges")
+    model = CollegeModel()
+
+    slugs = ["test-dcc-true", "test-dcc-false"]
+    supabase.table(table).delete().in_("slug", slugs).execute()
+
+    supabase.table(table).insert(
+        [
+            {
+                "slug": "test-dcc-true",
+                "name": "Has DCC",
+                "state": "TX",
+                "city": "Austin",
+                "dcc": True,
+                "a11y_overall": 3,
+            },
+            {
+                "slug": "test-dcc-false",
+                "name": "No DCC",
+                "state": "TX",
+                "city": "Houston",
+                "dcc": False,
+                "a11y_overall": 3,
+            },
+        ]
+    ).execute()
+
+    try:
+        criteria = FilterCollegesRequest(has_disability_cultural_center=True)
+        results = model.filter_colleges(criteria)
+
+        slug_results = [c["slug"] for c in results]
+        assert "test-dcc-true" in slug_results
+        assert "test-dcc-false" not in slug_results
+    finally:
+        supabase.table(table).delete().in_("slug", slugs).execute()
+
+
+def test_filter_colleges_safety_threshold():
+    supabase = get_supabase()
+    table = get_table_name("colleges")
+    model = CollegeModel()
+
+    slugs = ["safe-college", "unsafe-college"]
+    supabase.table(table).delete().in_("slug", slugs).execute()
+
+    supabase.table(table).insert(
+        [
+            {
+                "slug": "safe-college",
+                "name": "Safe",
+                "state": "WA",
+                "city": "Seattle",
+                "safety_overall": 4.5,
+                "a11y_overall": 5,
+            },
+            {
+                "slug": "unsafe-college",
+                "name": "Unsafe",
+                "state": "WA",
+                "city": "Tacoma",
+                "safety_overall": 1.5,
+                "a11y_overall": 5,
+            },
+        ]
+    ).execute()
+
+    try:
+        criteria = FilterCollegesRequest(min_safety=4.0)
+        results = model.filter_colleges(criteria)
+
+        slug_results = [c["slug"] for c in results]
+        assert "safe-college" in slug_results
+        assert "unsafe-college" not in slug_results
+    finally:
+        supabase.table(table).delete().in_("slug", slugs).execute()
+
+
+def test_filter_colleges_sort_a11y_high_low_with_nulls():
+    supabase = get_supabase()
+    table = get_table_name("colleges")
+    model = CollegeModel()
+
+    # Use a unique state "ZZ" so we can be sure we're only testing against the colleges we
+    # just inserted and not the rest of the DB
+    slugs = ["test-high", "test-low", "test-null"]
+    test_state = "ZZ"
+
+    supabase.table(table).delete().in_("slug", slugs).execute()
+
+    supabase.table(table).insert(
+        [
+            {
+                "slug": "test-low",
+                "name": "Low Score",
+                "state": test_state,
+                "city": "Test City",
+                "a11y_overall": 1.0,
+            },
+            {
+                "slug": "test-high",
+                "name": "High Score",
+                "state": test_state,
+                "city": "Test City",
+                "a11y_overall": 5.0,
+            },
+            {
+                "slug": "test-null",
+                "name": "Unrated",
+                "state": test_state,
+                "city": "Test City",
+                "a11y_overall": None,
+            },
+        ]
+    ).execute()
+
+    try:
+        # Filter by the test_state to ignore the rest of the DB
+        criteria = FilterCollegesRequest(state=test_state, sort_by="a11y_high_low")
+        results = model.filter_colleges(criteria)
+
+        # results should contain only the 3 colleges
+        assert len(results) == 3
+
+        # Verify our sort pushed NULL to the bottom:
+        assert results[0]["slug"] == "test-high"  # 5.0 first
+        assert results[1]["slug"] == "test-low"  # 1.0 second
+        assert results[2]["slug"] == "test-null"  # NULL last
+
+    finally:
+        supabase.table(table).delete().in_("slug", slugs).execute()
+
+
+def test_multiple_filters_and_sort_combined_works():
+    """
+    Combine state filter, safety threshold,
+    and accessibility sorting to ensure multiple criteria work together.
+    """
+    supabase = get_supabase()
+    table = get_table_name("colleges")
+    model = CollegeModel()
+
+    test_state = "TS"  # test state abbreviation is TS
+    slugs = ["it-high-safe", "it-low-safe", "it-high-unsafe", "it-other-state"]
+
+    # Cleanup
+    supabase.table(table).delete().in_("slug", slugs).execute()
+
+    supabase.table(table).insert(
+        [
+            {
+                "slug": "it-high-safe",
+                "name": "WA High A11y Safe",
+                "state": test_state,
+                "city": "S1",
+                "a11y_overall": 5.0,
+                "safety_overall": 4.5,
+            },
+            {
+                "slug": "it-low-safe",
+                "name": "WA Low A11y Safe",
+                "state": test_state,
+                "city": "S2",
+                "a11y_overall": 2.0,
+                "safety_overall": 4.0,
+            },
+            {
+                "slug": "it-high-unsafe",
+                "name": "WA High A11y Unsafe",
+                "state": test_state,
+                "city": "S3",
+                "a11y_overall": 5.0,
+                "safety_overall": 1.0,
+            },
+            {
+                "slug": "it-other-state",
+                "name": "Other State",
+                "state": "OR",
+                "city": "Portland",
+                "a11y_overall": 5.0,
+                "safety_overall": 5.0,
+            },
+        ]
+    ).execute()
+
+    try:
+        # try filters where state is TS (test state), the minimum safety is 3.0 and
+        # we sort by a11y high to low.
+        criteria = FilterCollegesRequest(
+            state=test_state, min_safety=3.0, sort_by="a11y_high_low"
+        )
+
+        results = model.filter_colleges(criteria)
+
+        # Check Filtering:
+        # Should exclude 'it-other-state' (wrong state)
+        # and 'it-high-unsafe' (safety too low)
+        assert len(results) == 2
+
+        slug_results = [c["slug"] for c in results]
+        assert "it-high-safe" in slug_results
+        assert "it-low-safe" in slug_results
+
+        # Check Sorting:
+        # 'it-high-safe' (5.0) must come before 'it-low-safe' (2.0)
+        assert results[0]["slug"] == "it-high-safe"
+        assert results[1]["slug"] == "it-low-safe"
+
+    finally:
+        supabase.table(table).delete().in_("slug", slugs).execute()

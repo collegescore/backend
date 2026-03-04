@@ -2,7 +2,7 @@ from fastapi import FastAPI, HTTPException
 from app.db import get_supabase
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
-from app.routes import reviews, emails
+from app.routes import reviews, emails, colleges
 
 # Load environment variables
 load_dotenv()
@@ -28,6 +28,7 @@ app.add_middleware(
 # Routes
 app.include_router(reviews.router, prefix="/v0", tags=["Reviews"])
 app.include_router(emails.router, prefix="/v0", tags=["Emails"])
+app.include_router(colleges.router, prefix="/v0", tags=["Colleges"])
 
 
 @app.get("/")
