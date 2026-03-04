@@ -16,6 +16,19 @@ class ReviewModel:
         if not response.data:
             raise ValueError("Failed to insert review to database")
         return response.data[0]
+    
+    def get_reviews(self, college_slug: str):
+        """Get all reviews for a specific college"""
+        supabase = get_supabase()
+        response = (
+            supabase.table(get_table_name("reviews"))
+            .select("*")
+            .eq("college_slug", college_slug)
+            .execute()
+        )
+        if not response.data:
+            raise ValueError("No reviews found for this college")
+        return response.data
 
     def get_ratings_rows(self, college_slug: str):
         """Get raw rating rows for a specific college"""
@@ -38,3 +51,4 @@ class ReviewModel:
         if not response.data:
             raise ValueError("No ratings found for this college")
         return response.data
+    
