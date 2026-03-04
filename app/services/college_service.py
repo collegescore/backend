@@ -28,3 +28,20 @@ class CollegeService:
             formatted_colleges.append(college)
 
         return formatted_colleges
+    
+    @staticmethod
+    def get_college_by_slug(slug: str):
+        college = CollegeModel().get_college_by_slug(slug)
+        if college:
+            return CollegeService._format_college(college)
+        return None
+
+    @staticmethod
+    def _format_college(college):
+        """Format a single college's data to match frontend expectations"""
+        college["ratings"] = {
+            "a11y_overall": college.get("a11y_overall"),
+            "safety_overall": college.get("safety_overall"),
+            "inclusivity_overall": college.get("inclusivity_overall"),
+        }
+        return college
