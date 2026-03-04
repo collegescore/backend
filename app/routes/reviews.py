@@ -55,8 +55,21 @@ Getting reviews for the college page:
 
 The /college/[slug] page displays all reviews for a specific college.
 Get all reviews from the review table for the specific college and display them on the page.
-"""
 
+@router.get("/colleges/{slug}/reviews", response_model=List[ReviewResponse])
+async def get_college_reviews(slug: str):
+    #Get all reviews for a specific college
+    try:
+        reviews = ReviewService.get_reviews_by_college(slug)
+        return reviews
+    except Exception as e:
+        logger.exception("Failed to fetch college reviews")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(e),
+        )
+
+"""
 """
 Review filters:
 
