@@ -16,18 +16,13 @@ class CollegeService:
         -Filtering for colleges with minimum safety and inclusivity scores
         """
         raw_data = CollegeModel().filter_colleges(criteria)
-        formatted_colleges = []
+        filtered_colleges = []
         for college in raw_data:
-            # Move the flat keys into the nested 'ratings' dictionary to match what
-            # the frontend expects
-            college["ratings"] = {
-                "a11y_overall": college.get("a11y_overall"),
-                "safety_overall": college.get("safety_overall"),
-                "inclusivity_overall": college.get("inclusivity_overall"),
-            }
-            formatted_colleges.append(college)
+            #format the college as frontend expects
+            college = CollegeService._format_college(college)
+            filtered_colleges.append(college)
 
-        return formatted_colleges
+        return filtered_colleges
     
     @staticmethod
     def get_college_by_slug(slug: str):
@@ -38,7 +33,19 @@ class CollegeService:
 
     @staticmethod
     def _format_college(college):
-        """Format a single college's data to match frontend expectations"""
+        """Format a single college's data to match frontend expectations
+            {id: 1,
+            slug: "test-university-city-state",
+            name: "Test University",
+            city: "City",
+            state: "ST",
+            ratings: { 
+                a11y_overall: 4.5,
+                safety_overall: 4.2,
+                inclusivity_overall: 4.8
+            },
+            num_reviews: 42}
+        """
         college["ratings"] = {
             "a11y_overall": college.get("a11y_overall"),
             "safety_overall": college.get("safety_overall"),
