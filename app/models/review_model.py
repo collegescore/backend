@@ -17,7 +17,7 @@ class ReviewModel:
             raise ValueError("Failed to insert review to database")
         return response.data[0]
     
-    def get_reviews(self, college_slug: str):
+    def get_reviews_by_college(self, college_slug: str):
         """Get all reviews for a specific college"""
         supabase = get_supabase()
         response = (
