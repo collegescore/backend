@@ -87,10 +87,12 @@ class ReviewService:
             ratings_rows = ReviewModel().get_ratings_rows(college_slug)
             avg_scores = ReviewService._calculate_avg_scores(ratings_rows)
 
+            review_date = review.get("created_at")[0:10]
+
             #Format review data to be as expected by frontend
             formatted_review = {
                 "college_slug": review.get("college_slug"),
-                "review_date": review.get("created_at"),
+                "review_date": review_date,
 
                  #Only share the true written response if corresponding show is true
                 "share_accommodations": (
