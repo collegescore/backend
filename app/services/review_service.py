@@ -1,4 +1,6 @@
 # Contains business logic for handling reviews
+from typing import Optional
+
 from app.models.college_model import CollegeModel
 from app.schemas.review_schema import ReviewAnswers
 from app.models.review_model import ReviewModel
@@ -27,7 +29,7 @@ class ReviewService:
         "campus_accessibility",
         "disability_community_access",
         "accommodations_reliability",
-        "share_accomodations",
+        "share_accommodations",
         "share_positive",
         "share_challenges",
         "share_community_groups",
@@ -72,6 +74,65 @@ class ReviewService:
             "message": "Review submitted successfully",
             "id": review_id,
         }
+    
+    @staticmethod
+    def get_reviews_by_college(college_slug: str):
+        """Retrieve and format reviews for a given college slug."""
+        raw_data = ReviewModel().get_reviews_by_college(college_slug)
+        formatted_reviews = []
+
+        for review in raw_data:
+
+            #Get the overall scores for a11y, inclusion, safety
+            ratings_rows = ReviewModel().get_ratings_rows(college_slug)
+            avg_scores = ReviewService._calculate_avg_scores(ratings_rows)
+
+            #Format review data to be as expected by frontend
+            formatted_review = {
+                "college_slug": review.get("college_slug"),
+                "review_date": review.get("created_at"),
+
+                 #Only share the true written response if corresponding show is true
+                "share_accommodations": (
+                    review.get("share_accommodations") or ""
+                    if review.get("show_accommodations")
+                    else ""
+                ),
+                "share_challenges": (
+                    review.get("share_challenges") or ""
+                    if review.get("show_challenges")
+                    else ""
+                ),
+                "share_positive": (
+                    review.get("share_positive") or ""
+                    if review.get("show_positive")
+                    else ""
+                ),
+                "share_groups": (
+                    review.get("share_community_groups") or ""
+                    #Only share the true written response if show_groups is true
+                    if review.get("show_groups")
+                    else ""
+                ),
+                #group ratings to match frontend rating type
+                "ratings": {
+                    "a11y_overall": avg_scores.get("a11y_overall"),
+                    "safety_overall": avg_scores.get("safety_overall"),
+                    "inclusivity_overall": avg_scores.get("inclusivity_overall"),
+                },
+                 #merge the identites from each identity array into one spot
+                "identities": list(
+                    dict.fromkeys(
+                        value
+                        for field in ["lgbtq_identity", "poc_identity", "disability_identity"]
+                        for value in (review.get(field) or [])
+                    )
+                ),
+            }
+
+            formatted_reviews.append(formatted_review)
+
+        return formatted_reviews
 
     @staticmethod
     def _sanitize_review_data(review: ReviewAnswers):
@@ -80,6 +141,7 @@ class ReviewService:
             for key, value in review.answers.items()
             if key in ReviewService.ALLOWED_INSERT_COLUMNS
         }
+    
 
     @staticmethod
     def _calculate_avg_scores(rows):
