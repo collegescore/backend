@@ -19,6 +19,7 @@ class ReviewModel:
     
     def get_reviews_by_college(self, college_slug: str):
         """Get all reviews for a specific college"""
+        #Todo: update to support offset pagination
         supabase = get_supabase()
         response = (
             supabase.table(get_table_name("reviews"))
