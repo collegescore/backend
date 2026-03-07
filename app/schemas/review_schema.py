@@ -4,7 +4,7 @@
 # ensure type safety and consistency
 from pydantic import BaseModel
 from typing import Dict, Union, Optional, List
-from college_schema import Ratings
+from app.schemas.college_schema import Ratings
 
 AnswerValue = Union[str, int, bool, List[str], None]
 
