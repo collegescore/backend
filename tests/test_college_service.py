@@ -88,3 +88,24 @@ def test_filter_colleges_empty_results(monkeypatch):
     results = CollegeService.filter_colleges(FilterCollegesRequest(state="ZZ"))
     assert results == []
     assert len(results) == 0
+
+def test_format_college():
+    """Verifies that the service correctly formats a single college's data."""
+    college = {
+        "slug": "stanford",
+        "name": "Stanford University",
+        "city": "Stanford",
+        "state": "CA",
+        "a11y_overall": 4.8,
+        "safety_overall": 4.2,
+        "inclusivity_overall": 4.5,
+        "num_reviews": 10,
+    }
+
+    formatted = CollegeService._format_college(college)
+
+    assert formatted["slug"] == "stanford"
+    assert formatted["name"] == "Stanford University"
+    assert formatted["ratings"]["a11y_overall"] == 4.8
+    assert formatted["ratings"]["safety_overall"] == 4.2
+    assert formatted["ratings"]["inclusivity_overall"] == 4.5
