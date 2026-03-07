@@ -18,6 +18,7 @@ class ReviewResponse(BaseModel):
     message: str
     id: Optional[str] = None
 
+
 class ReviewStructure(BaseModel):
     id: UUID
     college_slug: str
@@ -28,5 +29,3 @@ class ReviewStructure(BaseModel):
     share_groups_text: Optional[str] = None
     ratings: Ratings
     identities: Optional[List[str]] = None
-
-

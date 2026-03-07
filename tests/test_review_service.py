@@ -126,9 +126,10 @@ def test_submit_review_returns_success_message(monkeypatch):
                     "ratings": {
                         "a11y_overall": 4.0,
                         "safety_overall": 4.0,
-                        "inclusivity_overall": 4.0
-                    }
-                },{
+                        "inclusivity_overall": 4.0,
+                    },
+                },
+                {
                     "college_slug": slug,
                     "created_at": "2024-01-02",
                     "share_accommodations": "Some accommodations 2",
@@ -139,12 +140,10 @@ def test_submit_review_returns_success_message(monkeypatch):
                     "ratings": {
                         "a11y_overall": 3.0,
                         "safety_overall": 4.0,
-                        "inclusivity_overall": 3.5
-                    }
-                }
-            
+                        "inclusivity_overall": 3.5,
+                    },
+                },
             ]
-    
 
         monkeypatch.setattr(
             ReviewService, "get_reviews_by_college", fake_get_reviews_by_college

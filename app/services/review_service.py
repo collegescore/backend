@@ -74,14 +74,14 @@ class ReviewService:
             "message": "Review submitted successfully",
             "id": review_id,
         }
-    
+
     @staticmethod
     def get_reviews_by_college(college_slug: str):
         """Retrieve and format reviews for a given college slug."""
         raw_data = ReviewModel().get_reviews_by_college(college_slug)
         formatted_reviews = []
 
-        #Get the overall scores for a11y, inclusion, safety
+        # Get the overall scores for a11y, inclusion, safety
         ratings_rows = ReviewModel().get_ratings_rows(college_slug)
         avg_scores = ReviewService._calculate_avg_scores(ratings_rows)
 
@@ -89,13 +89,12 @@ class ReviewService:
             created_at = review.get("created_at")
             review_date = created_at[0:10] if isinstance(created_at, str) else ""
 
-            #Format review data to be as expected by frontend
+            # Format review data to be as expected by frontend
             formatted_review = {
                 "id": review.get("id"),
                 "college_slug": review.get("college_slug"),
                 "review_date": review_date,
-
-                 #Only share the true written response if corresponding show is true
+                # Only share the true written response if corresponding show is true
                 "share_accommodations_text": (
                     review.get("share_accommodations") or ""
                     if review.get("show_accommodations")
@@ -113,21 +112,25 @@ class ReviewService:
                 ),
                 "share_groups_text": (
                     review.get("share_community_groups") or ""
-                    #Only share the true written response if show_groups is true
+                    # Only share the true written response if show_groups is true
                     if review.get("show_groups")
                     else ""
                 ),
-                #group ratings to match frontend rating type
+                # group ratings to match frontend rating type
                 "ratings": {
                     "a11y_overall": avg_scores.get("a11y_overall"),
                     "safety_overall": avg_scores.get("safety_overall"),
                     "inclusivity_overall": avg_scores.get("inclusivity_overall"),
                 },
-                 #merge the identites from each identity array into one spot
+                # merge the identites from each identity array into one spot
                 "identities": list(
                     dict.fromkeys(
                         value
-                        for field in ["lgbtq_identity", "poc_identity", "disability_identity"]
+                        for field in [
+                            "lgbtq_identity",
+                            "poc_identity",
+                            "disability_identity",
+                        ]
                         for value in (review.get(field) or [])
                     )
                 ),
@@ -144,7 +147,6 @@ class ReviewService:
             for key, value in review.answers.items()
             if key in ReviewService.ALLOWED_INSERT_COLUMNS
         }
-    
 
     @staticmethod
     def _calculate_avg_scores(rows):

@@ -16,10 +16,10 @@ class ReviewModel:
         if not response.data:
             raise ValueError("Failed to insert review to database")
         return response.data[0]
-    
+
     def get_reviews_by_college(self, college_slug: str):
         """Get all reviews for a specific college"""
-        #Todo: update to support offset pagination
+        # Todo: update to support offset pagination
         supabase = get_supabase()
         response = (
             supabase.table(get_table_name("reviews"))
@@ -52,4 +52,3 @@ class ReviewModel:
         if not response.data:
             raise ValueError("No ratings found for this college")
         return response.data
-    

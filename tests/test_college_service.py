@@ -89,6 +89,7 @@ def test_filter_colleges_empty_results(monkeypatch):
     assert results == []
     assert len(results) == 0
 
+
 def test_format_college():
     """Verifies that the service correctly formats a single college's data."""
     college = {
