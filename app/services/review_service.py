@@ -81,13 +81,13 @@ class ReviewService:
         raw_data = ReviewModel().get_reviews_by_college(college_slug)
         formatted_reviews = []
 
+        #Get the overall scores for a11y, inclusion, safety
+        ratings_rows = ReviewModel().get_ratings_rows(college_slug)
+        avg_scores = ReviewService._calculate_avg_scores(ratings_rows)
+
         for review in raw_data:
-
-            #Get the overall scores for a11y, inclusion, safety
-            ratings_rows = ReviewModel().get_ratings_rows(college_slug)
-            avg_scores = ReviewService._calculate_avg_scores(ratings_rows)
-
-            review_date = review.get("created_at")[0:10]
+            created_at = review.get("created_at")
+            review_date = created_at[0:10] if isinstance(created_at, str) else ""
 
             #Format review data to be as expected by frontend
             formatted_review = {
