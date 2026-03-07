@@ -1,4 +1,5 @@
 # Contains business logic for handling reviews
+import os
 from typing import Optional
 
 from app.models.college_model import CollegeModel
@@ -36,6 +37,10 @@ class ReviewService:
     }
 
     """Handles review submission and validation"""
+
+    @staticmethod
+    def _should_include_identities() -> bool:
+        return os.getenv("EXPOSE_REVIEW_IDENTITIES", "false").lower() == "true"
 
     @staticmethod
     def submit_review(review: ReviewAnswers):
@@ -89,6 +94,20 @@ class ReviewService:
             created_at = review.get("created_at")
             review_date = created_at[0:10] if isinstance(created_at, str) else ""
 
+            identities = []
+            if ReviewService._should_include_identities():
+                identities = list(
+                    dict.fromkeys(
+                        value
+                        for field in [
+                            "lgbtq_identity",
+                            "poc_identity",
+                            "disability_identity",
+                        ]
+                        for value in (review.get(field) or [])
+                    )
+                )
+
             # Format review data to be as expected by frontend
             formatted_review = {
                 "id": review.get("id"),
@@ -122,18 +141,8 @@ class ReviewService:
                     "safety_overall": avg_scores.get("safety_overall"),
                     "inclusivity_overall": avg_scores.get("inclusivity_overall"),
                 },
-                # merge the identites from each identity array into one spot
-                "identities": list(
-                    dict.fromkeys(
-                        value
-                        for field in [
-                            "lgbtq_identity",
-                            "poc_identity",
-                            "disability_identity",
-                        ]
-                        for value in (review.get(field) or [])
-                    )
-                ),
+                # identities are included only when feature flag is enabled
+                "identities": identities,
             }
 
             formatted_reviews.append(formatted_review)
