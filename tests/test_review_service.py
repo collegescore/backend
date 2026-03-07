@@ -110,3 +110,44 @@ def test_submit_review_returns_success_message(monkeypatch):
 
     assert result["message"] == "Review submitted successfully"
     assert result["id"] == "test-id"
+
+    def test_get_college_reviews_found(monkeypatch):
+        # mock result of ReviewModel.get_reviews_by_college
+        def fake_get_reviews_by_college(self, slug):
+            return [
+                {
+                    "college_slug": slug,
+                    "created_at": "2024-01-01",
+                    "share_accommodations": "Some accommodations",
+                    "share_positive": "Some positive",
+                    "show_positive": True,
+                    "share_community_groups": "Some groups",
+                    "identities": ["Lesbian", "Transgender", "Black", "Asian", "ADHD"],
+                    "ratings": {
+                        "a11y_overall": 4.0,
+                        "safety_overall": 4.0,
+                        "inclusivity_overall": 4.0
+                    }
+                },{
+                    "college_slug": slug,
+                    "created_at": "2024-01-02",
+                    "share_accommodations": "Some accommodations 2",
+                    "share_positive": "Some positive 2",
+                    "show_positive": True,
+                    "share_community_groups": "Some groups 2",
+                    "identities": ["Gay", "Black", "Asian", "ADHD"],
+                    "ratings": {
+                        "a11y_overall": 3.0,
+                        "safety_overall": 4.0,
+                        "inclusivity_overall": 3.5
+                    }
+                }
+            
+            ]
+    
+
+        monkeypatch.setattr(
+            ReviewService, "get_reviews_by_college", fake_get_reviews_by_college
+        )
+        result = ReviewService.get_reviews_by_college("state-university")
+        assert result is not None
