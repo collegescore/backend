@@ -96,22 +96,22 @@ class ReviewService:
                 "review_date": review_date,
 
                  #Only share the true written response if corresponding show is true
-                "share_accommodations": (
+                "share_accommodations_text": (
                     review.get("share_accommodations") or ""
                     if review.get("show_accommodations")
                     else ""
                 ),
-                "share_challenges": (
+                "share_challenges_text": (
                     review.get("share_challenges") or ""
                     if review.get("show_challenges")
                     else ""
                 ),
-                "share_positive": (
+                "share_positive_text": (
                     review.get("share_positive") or ""
                     if review.get("show_positive")
                     else ""
                 ),
-                "share_groups": (
+                "share_groups_text": (
                     review.get("share_community_groups") or ""
                     #Only share the true written response if show_groups is true
                     if review.get("show_groups")
@@ -148,6 +148,9 @@ class ReviewService:
 
     @staticmethod
     def _calculate_avg_scores(rows):
+        def _round_score(value):
+            return round(value, 1) if value is not None else None
+
         def _row_avg(values):
             nums = [v for v in values if v is not None]
             return sum(nums) / len(nums) if nums else None
@@ -197,7 +200,7 @@ class ReviewService:
         )
 
         return {
-            "safety_overall": safety_score,
-            "inclusivity_overall": inclusivity_score,
-            "a11y_overall": accessibility_score,
+            "safety_overall": _round_score(safety_score),
+            "inclusivity_overall": _round_score(inclusivity_score),
+            "a11y_overall": _round_score(accessibility_score),
         }
