@@ -91,6 +91,7 @@ class ReviewService:
 
             #Format review data to be as expected by frontend
             formatted_review = {
+                "id": review.get("id"),
                 "college_slug": review.get("college_slug"),
                 "review_date": review_date,
 

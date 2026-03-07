@@ -2,6 +2,7 @@
 # validates incoming request data
 # defines what responses look like
 # ensure type safety and consistency
+from uuid import UUID
 from pydantic import BaseModel
 from typing import Dict, Union, Optional, List
 from app.schemas.college_schema import Ratings
@@ -18,6 +19,7 @@ class ReviewResponse(BaseModel):
     id: Optional[str] = None
 
 class ReviewStructure(BaseModel):
+    id: UUID
     college_slug: str
     review_date: str
     share_accommodations: Optional[str] = None
