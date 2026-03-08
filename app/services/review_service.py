@@ -40,7 +40,7 @@ class ReviewService:
 
     @staticmethod
     def _should_include_identities() -> bool:
-        return os.getenv("EXPOSE_REVIEW_IDENTITIES", "false").lower() == "true"
+        return os.getenv("EXPOSE_REVIEW_IDENTITIES", "false").lower() != "false"
 
     @staticmethod
     def submit_review(review: ReviewAnswers):
