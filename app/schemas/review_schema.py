@@ -23,7 +23,7 @@ class ReviewStructure(BaseModel):
     id: UUID
     college_slug: str
     review_date: str
-    share_accommodations: Optional[str] = None
+    share_accommodations_text: Optional[str] = None
     share_challenges_text: Optional[str] = None
     share_positive_text: Optional[str] = None
     share_groups_text: Optional[str] = None
