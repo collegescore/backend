@@ -1,7 +1,7 @@
 import pytest
 
 from app.services.review_service import ReviewService
-from app.schemas.review_schema import ReviewAnswers
+from app.schemas.review_schema import ReviewAnswers, ReviewRequest
 from app.models import review_model, college_model
 
 
@@ -115,11 +115,11 @@ def test_submit_review_returns_success_message(monkeypatch):
 def test_get_reviews_by_college_formats_reviews(monkeypatch):
     monkeypatch.setenv("EXPOSE_REVIEW_IDENTITIES", "true")
 
-    def fake_get_reviews_by_college(self, slug):
+    def fake_get_reviews_by_college(self, criteria):
         return [
             {
                 "id": "11111111-1111-1111-1111-111111111111",
-                "college_slug": slug,
+                "college_slug": criteria.college_slug,
                 "created_at": "2024-01-01T12:00:00+00:00",
                 "share_accommodations": "Some accommodations",
                 "share_challenges": "Some challenge",
@@ -166,7 +166,9 @@ def test_get_reviews_by_college_formats_reviews(monkeypatch):
         review_model.ReviewModel, "get_ratings_rows", fake_get_ratings_rows
     )
 
-    result = ReviewService.get_reviews_by_college("state-university")
+    result = ReviewService.get_reviews_by_college(
+        ReviewRequest(college_slug="state-university")
+    )
 
     assert len(result) == 1
     review = result[0]
@@ -188,11 +190,11 @@ def test_get_reviews_by_college_formats_reviews(monkeypatch):
 def test_get_reviews_by_college_hides_private_sections(monkeypatch):
     monkeypatch.setenv("EXPOSE_REVIEW_IDENTITIES", "true")
 
-    def fake_get_reviews_by_college(self, slug):
+    def fake_get_reviews_by_college(self, criteria):
         return [
             {
                 "id": "22222222-2222-2222-2222-222222222222",
-                "college_slug": slug,
+                "college_slug": criteria.college_slug,
                 "created_at": "2024-01-02T08:00:00+00:00",
                 "share_accommodations": "Should not show",
                 "share_challenges": "Should not show",
@@ -229,7 +231,9 @@ def test_get_reviews_by_college_hides_private_sections(monkeypatch):
         review_model.ReviewModel, "get_ratings_rows", fake_get_ratings_rows
     )
 
-    result = ReviewService.get_reviews_by_college("state-university")
+    result = ReviewService.get_reviews_by_college(
+        ReviewRequest(college_slug="state-university")
+    )
 
     assert len(result) == 1
     review = result[0]
@@ -244,11 +248,11 @@ def test_get_reviews_by_college_hides_private_sections(monkeypatch):
 def test_get_reviews_by_college_hides_identities_when_flag_disabled(monkeypatch):
     monkeypatch.setenv("EXPOSE_REVIEW_IDENTITIES", "false")
 
-    def fake_get_reviews_by_college(self, slug):
+    def fake_get_reviews_by_college(self, criteria):
         return [
             {
                 "id": "44444444-4444-4444-4444-444444444444",
-                "college_slug": slug,
+                "college_slug": criteria.college_slug,
                 "created_at": "2024-01-03T08:00:00+00:00",
                 "share_accommodations": "Some accommodations",
                 "share_challenges": "Some challenge",
@@ -285,7 +289,9 @@ def test_get_reviews_by_college_hides_identities_when_flag_disabled(monkeypatch)
         review_model.ReviewModel, "get_ratings_rows", fake_get_ratings_rows
     )
 
-    result = ReviewService.get_reviews_by_college("state-university")
+    result = ReviewService.get_reviews_by_college(
+        ReviewRequest(college_slug="state-university")
+    )
 
     assert len(result) == 1
     review = result[0]

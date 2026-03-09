@@ -3,7 +3,7 @@ import os
 from typing import Optional
 
 from app.models.college_model import CollegeModel
-from app.schemas.review_schema import ReviewAnswers
+from app.schemas.review_schema import ReviewAnswers, ReviewRequest
 from app.models.review_model import ReviewModel
 
 
@@ -81,13 +81,13 @@ class ReviewService:
         }
 
     @staticmethod
-    def get_reviews_by_college(college_slug: str):
+    def get_reviews_by_college(criteria: ReviewRequest):
         """Retrieve and format reviews for a given college slug."""
-        raw_data = ReviewModel().get_reviews_by_college(college_slug)
+        raw_data = ReviewModel().get_reviews_by_college(criteria)
         formatted_reviews = []
 
         # Get the overall scores for a11y, inclusion, safety
-        ratings_rows = ReviewModel().get_ratings_rows(college_slug)
+        ratings_rows = ReviewModel().get_ratings_rows(criteria.college_slug)
         avg_scores = ReviewService._calculate_avg_scores(ratings_rows)
 
         for review in raw_data:

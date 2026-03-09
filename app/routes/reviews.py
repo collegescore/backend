@@ -6,7 +6,7 @@ import logging
 
 from fastapi import APIRouter, HTTPException, status
 from app.services.review_service import ReviewService
-from app.schemas.review_schema import ReviewAnswers, ReviewResponse, ReviewStructure
+from app.schemas.review_schema import ReviewAnswers, ReviewResponse, ReviewStructure, ReviewRequest
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -59,10 +59,10 @@ Get all reviews from the review table for the specific college and display them 
 
 
 @router.get("/colleges/{slug}/reviews", response_model=list[ReviewStructure])
-async def get_college_reviews(slug: str):
+async def get_college_reviews(params: ReviewRequest):
     # Get all reviews for a specific college
     try:
-        reviews = ReviewService.get_reviews_by_college(slug)
+        reviews = ReviewService.get_reviews_by_college(params)
         return reviews
     except ValueError:
         # No reviews found -> empty array

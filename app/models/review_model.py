@@ -3,7 +3,7 @@
 from app.db import get_supabase, get_table_name
 from typing import Dict
 
-from backend.app.schemas.review_schema import ReviewRequest
+from app.schemas.review_schema import ReviewRequest
 
 
 class ReviewModel:
