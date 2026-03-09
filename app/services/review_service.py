@@ -9,6 +9,7 @@ class ReviewService:
 
     # Columns allowed to be inserted into the database
     ALLOWED_INSERT_COLUMNS = {
+        "user_id",
         "college_slug",
         "attendance_years-start",
         "attendance_years-end",
@@ -36,10 +37,13 @@ class ReviewService:
     """Handles review submission and validation"""
 
     @staticmethod
-    def submit_review(review: ReviewAnswers):
+    def submit_review(review: ReviewAnswers, user_id: str):
         # Validate and process the review data, ensures only allowed columns are included
         payload = ReviewService._sanitize_review_data(review)
         # result: {"college_slug": "example-college", "attendance_years-start": 2020, ...}
+
+        # add user_id to the payload for review insertion
+        payload["user_id"] = user_id
 
         # Ensure the college slug is present
         college_slug = payload.get("college_slug")
