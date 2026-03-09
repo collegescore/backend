@@ -6,7 +6,12 @@ import logging
 
 from fastapi import APIRouter, HTTPException, status
 from app.services.review_service import ReviewService
-from app.schemas.review_schema import ReviewAnswers, ReviewResponse, ReviewStructure, ReviewRequest
+from app.schemas.review_schema import (
+    ReviewAnswers,
+    ReviewResponse,
+    ReviewStructure,
+    ReviewRequest,
+)
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -56,6 +61,8 @@ Getting reviews for the college page:
 The /college/[slug] page displays all reviews for a specific college.
 Get all reviews from the review table for the specific college and display them on the page.
 """
+
+
 @router.get("/colleges/{slug}/reviews", response_model=list[ReviewStructure])
 async def get_college_reviews(params: ReviewRequest):
     # Get all reviews for a specific college
@@ -72,9 +79,12 @@ async def get_college_reviews(params: ReviewRequest):
             detail=str(e),
         )
 
+
 """
 Getting the number of reviews for a specific college
 """
+
+
 @router.get("/colleges/{slug}/reviews/count", response_model=int)
 async def get_college_reviews_count(slug: str):
     """Get the number of reviews for a specific college"""

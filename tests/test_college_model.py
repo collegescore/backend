@@ -75,7 +75,12 @@ def test_update_college_avgs():
 
     update_avgs = CollegeModel().update_college(
         college_slug,
-        {"safety_overall": 4.5, "inclusivity_overall": 4.5, "a11y_overall": 3.5, "num_reviews": 10},
+        {
+            "safety_overall": 4.5,
+            "inclusivity_overall": 4.5,
+            "a11y_overall": 3.5,
+            "num_reviews": 10,
+        },
     )
     assert update_avgs.get("safety_overall") == 4.5
     assert update_avgs.get("inclusivity_overall") == 4.5
@@ -344,6 +349,7 @@ def test_filter_colleges_pagination_range_uses_start_and_limit(monkeypatch):
     We fake the Supabase query builder so we can assert the exact `.range(start, stop)`
     values without depending on real DB rows.
     """
+
     class FakeQuery:
         def __init__(self):
             self.range_args = None

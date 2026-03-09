@@ -150,7 +150,7 @@ class ReviewService:
             formatted_reviews.append(formatted_review)
 
         return formatted_reviews
-    
+
     @staticmethod
     def get_num_reviews(college_slug: str):
         return ReviewModel().get_num_reviews(college_slug)

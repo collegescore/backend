@@ -47,7 +47,7 @@ class CollegeModel:
         table = supabase.table(get_table_name("colleges"))
 
         start_index = criteria.start_index
-        stop_index = start_index + criteria.limit - 1 #account for zero based indexing
+        stop_index = start_index + criteria.limit - 1  # account for zero based indexing
 
         # Helper to apply the common filters (state, dcc, safety, etc.)
         def apply_base_filters(q):
@@ -63,14 +63,13 @@ class CollegeModel:
 
         query = apply_base_filters(table.select("*"))
 
-        #Sort by accessability score
+        # Sort by accessability score
         if criteria.sort_by == "a11y_high_low":
             query = query.order("a11y_overall", desc=True, nullsfirst=False)
 
-        #Sort by name
+        # Sort by name
         if criteria.sort_by == "alphabetical":
             query = query.order("name", desc=False)
-        
 
         response = query.range(start_index, stop_index).execute()
         return response.data

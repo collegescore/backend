@@ -20,7 +20,7 @@ class ReviewModel:
     def get_reviews_by_college(self, criteria: ReviewRequest):
         """Get all reviews for a specific college"""
 
-        #range for pagination
+        # range for pagination
         start_index = criteria.start_index
         stop_index = start_index + criteria.limit - 1
 
@@ -57,13 +57,13 @@ class ReviewModel:
         if not response.data:
             raise ValueError("No ratings found for this college")
         return response.data
-    
+
     def get_num_reviews(self, college_slug: str):
         """Get the number of reviews for a specific college"""
         supabase = get_supabase()
         response = (
             supabase.table(get_table_name("reviews"))
-            .select("id", count="exact" , head=True)
+            .select("id", count="exact", head=True)
             .eq("college_slug", college_slug)
             .execute()
         )

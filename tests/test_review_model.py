@@ -79,6 +79,7 @@ def test_get_reviews_by_college_pagination_range_uses_start_and_limit(monkeypatc
     Uses a fake Supabase chain so we can verify the model sends the correct
     college filter and `.range(start, stop)` values without hitting the database.
     """
+
     class FakeQuery:
         def __init__(self):
             self.eq_args = None
