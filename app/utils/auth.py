@@ -11,6 +11,12 @@ JWKS_URL = os.getenv("SUPABASE_DISCOVERY_URL")
 
 
 def get_current_user_id(authorization: str = Header(None)):
+    if JWKS_URL is None:
+        print("CRITICAL: SUPABASE_DISCOVERY_URL is not set")
+        raise HTTPException(status_code=500, detail="Auth configuration error")
+    
+    jwks = requests.get(JWKS_URL).json()
+    
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Missing token")
 
