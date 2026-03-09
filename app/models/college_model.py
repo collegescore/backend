@@ -72,5 +72,5 @@ class CollegeModel:
             query = query.order("name", desc=False)
         
 
-        response = query.range(startIndex, stopIndex).execute()
+        response = query.range(start_index, stop_index).execute()
         return response.data
