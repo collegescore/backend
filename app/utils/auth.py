@@ -18,7 +18,6 @@ def get_current_user_id(authorization: str = Header(None)):
 
     try:
         # 1. Fetch the keys from Supabase (Discovery URL)
-        # In production, you'd usually cache this so you don't call it every time
         jwks = requests.get(JWKS_URL).json()
 
         # 2. Decode using the JWKS
