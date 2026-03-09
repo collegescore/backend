@@ -46,8 +46,8 @@ class CollegeModel:
         supabase = get_supabase()
         table = supabase.table(get_table_name("colleges"))
 
-        startIndex = criteria.startIndex
-        stopIndex = startIndex + criteria.limit - 1 #account for zero based indexing
+        start_index = criteria.start_index
+        stop_index = start_index + criteria.limit - 1 #account for zero based indexing
 
         # Helper to apply the common filters (state, dcc, safety, etc.)
         def apply_base_filters(q):
