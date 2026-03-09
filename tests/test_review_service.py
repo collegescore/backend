@@ -145,6 +145,7 @@ def test_submit_review_injects_user_id(monkeypatch):
     assert captured_payload["user_id"] == "real-user-id-456"
     assert "college_slug" in captured_payload
 
+
 def test_user_id_in_allowed_columns():
     # This directly tests the class configuration
     assert "user_id" in ReviewService.ALLOWED_INSERT_COLUMNS
