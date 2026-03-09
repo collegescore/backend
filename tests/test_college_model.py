@@ -1,6 +1,7 @@
 from app.db import get_supabase, get_table_name
 from app.models.college_model import CollegeModel
 from app.schemas.college_schema import FilterCollegesRequest
+from app.models import college_model
 import pytest
 
 
@@ -333,3 +334,55 @@ def test_multiple_filters_and_sort_combined_works():
 
     finally:
         supabase.table(table).delete().in_("slug", slugs).execute()
+
+
+def test_filter_colleges_pagination_range_uses_start_and_limit(monkeypatch):
+    """
+    Unit test for pagination math only.
+
+    We fake the Supabase query builder so we can assert the exact `.range(start, stop)`
+    values without depending on real DB rows.
+    """
+    class FakeQuery:
+        def __init__(self):
+            self.range_args = None
+
+        def select(self, *_args, **_kwargs):
+            return self
+
+        def eq(self, *_args, **_kwargs):
+            return self
+
+        def gte(self, *_args, **_kwargs):
+            return self
+
+        def order(self, *_args, **_kwargs):
+            return self
+
+        def range(self, start, stop):
+            # Capture the exact pagination bounds passed by CollegeModel.
+            self.range_args = (start, stop)
+            return self
+
+        def execute(self):
+            # Return a response-like object that matches what the model expects.
+            return type("Response", (), {"data": []})()
+
+    class FakeSupabase:
+        def __init__(self):
+            # Keep one query object so we can inspect calls after model execution.
+            self.query = FakeQuery()
+
+        def table(self, _name):
+            # Mimic `supabase.table(...)` by returning our fake query chain.
+            return self.query
+
+    fake_supabase = FakeSupabase()
+    # Replace get_supabase() in the model module with our fake client.
+    monkeypatch.setattr(college_model, "get_supabase", lambda: fake_supabase)
+
+    criteria = FilterCollegesRequest(start_index=12, limit=5)
+    CollegeModel().filter_colleges(criteria)
+
+    # stop_index should be start + limit - 1 => 12 + 5 - 1 = 16
+    assert fake_supabase.query.range_args == (12, 16)

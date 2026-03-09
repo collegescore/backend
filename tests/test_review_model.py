@@ -1,5 +1,7 @@
 from app.db import get_supabase, get_table_name
 from app.models.review_model import ReviewModel
+from app.models import review_model
+from app.schemas.review_schema import ReviewRequest
 
 
 def test_insert_success():
@@ -68,3 +70,55 @@ def test_insert_review_and_avg_ratings():
 
     # Cleanup
     supabase.table(reviews_table).delete().eq("college_slug", college_slug).execute()
+
+
+def test_get_reviews_by_college_pagination_range_uses_start_and_limit(monkeypatch):
+    """
+    Unit test for ReviewModel pagination wiring.
+
+    Uses a fake Supabase chain so we can verify the model sends the correct
+    college filter and `.range(start, stop)` values without hitting the database.
+    """
+    class FakeQuery:
+        def __init__(self):
+            self.eq_args = None
+            self.range_args = None
+
+        def select(self, *_args, **_kwargs):
+            return self
+
+        def eq(self, column, value):
+            # Capture the filter call: `.eq("college_slug", criteria.college_slug)`.
+            self.eq_args = (column, value)
+            return self
+
+        def range(self, start, stop):
+            # Capture pagination bounds for assertion.
+            self.range_args = (start, stop)
+            return self
+
+        def execute(self):
+            # Return minimal response-like data to satisfy the model.
+            return type("Response", (), {"data": [{"id": "r1"}]})()
+
+    class FakeSupabase:
+        def __init__(self):
+            # Hold query object so assertions can inspect recorded calls.
+            self.query = FakeQuery()
+
+        def table(self, _name):
+            # Mimic Supabase table access with our fake query chain.
+            return self.query
+
+    fake_supabase = FakeSupabase()
+    # Monkeypatch the model module's get_supabase() to force fake client usage.
+    monkeypatch.setattr(review_model, "get_supabase", lambda: fake_supabase)
+
+    criteria = ReviewRequest(college_slug="state-university", start_index=6, limit=3)
+    result = ReviewModel().get_reviews_by_college(criteria)
+
+    # Verify pagination wired correctly.
+    assert fake_supabase.query.eq_args == ("college_slug", "state-university")
+    # stop_index should be start + limit - 1 => 6 + 3 - 1 = 8
+    assert fake_supabase.query.range_args == (6, 8)
+    assert result == [{"id": "r1"}]
