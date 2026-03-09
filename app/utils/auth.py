@@ -22,7 +22,7 @@ def get_current_user_id(authorization: str = Header(None)):
         payload = jwt.decode(
             token, 
             jwks, 
-            algorithms=["ES256"], # Supabase usually uses ES256 for these keys
+            algorithms=["ES256"], # Supabase uses alg ES256 for JWTs in our project settings
             audience="authenticated"
         )
         return payload.get("sub")
