@@ -113,3 +113,38 @@ def test_submit_review_returns_success_message(monkeypatch):
 
     assert result["message"] == "Review submitted successfully"
     assert result["id"] == "test-id"
+
+
+def test_submit_review_injects_user_id(monkeypatch):
+    captured_payload = {}
+
+    def fake_insert_review(self, payload):
+        nonlocal captured_payload
+        captured_payload = payload
+        return {"id": "test-uuid"}
+
+    # Necessary mocks to get past validation
+    monkeypatch.setattr(review_model.ReviewModel, "insert_review", fake_insert_review)
+    monkeypatch.setattr(
+        college_model.CollegeModel,
+        "get_college_by_slug",
+        lambda s, slug: {"slug": slug},
+    )
+    monkeypatch.setattr(
+        review_model.ReviewModel, "get_ratings_rows", lambda s, slug: []
+    )
+    monkeypatch.setattr(
+        college_model.CollegeModel, "update_college", lambda s, slug, data: None
+    )
+
+    review = ReviewAnswers(answers={"college_slug": "test-college"})
+
+    ReviewService.submit_review(review, "real-user-id-456")
+
+    # check if captured payload get the user_id?
+    assert captured_payload["user_id"] == "real-user-id-456"
+    assert "college_slug" in captured_payload
+
+def test_user_id_in_allowed_columns():
+    # This directly tests the class configuration
+    assert "user_id" in ReviewService.ALLOWED_INSERT_COLUMNS
