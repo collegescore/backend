@@ -4,6 +4,8 @@ from app.services.review_service import ReviewService
 from app.schemas.review_schema import ReviewAnswers
 from app.models import review_model, college_model
 
+# A constant to use across tests
+TEST_USER_ID = "user-123-abc"
 
 def test_sanitize_review_data_filters_keys():
     review = ReviewAnswers(
@@ -56,7 +58,7 @@ def test_submit_review_requires_college_slug():
     review = ReviewAnswers(answers={"campus_safety": 4})
 
     with pytest.raises(ValueError, match="College slug is required"):
-        ReviewService.submit_review(review)
+        ReviewService.submit_review(review, TEST_USER_ID)
 
 
 def test_submit_review_returns_success_message(monkeypatch):
@@ -106,7 +108,7 @@ def test_submit_review_returns_success_message(monkeypatch):
         }
     )
 
-    result = ReviewService.submit_review(review)
+    result = ReviewService.submit_review(review, TEST_USER_ID)
 
     assert result["message"] == "Review submitted successfully"
     assert result["id"] == "test-id"
