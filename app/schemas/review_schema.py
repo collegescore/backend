@@ -18,6 +18,10 @@ class ReviewResponse(BaseModel):
     message: str
     id: Optional[str] = None
 
+class ReviewRequest(BaseModel):
+    college_slug: str
+    start_index: int = 0
+    limit: int = 6
 
 class ReviewStructure(BaseModel):
     id: UUID
