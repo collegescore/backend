@@ -46,6 +46,9 @@ class CollegeModel:
         supabase = get_supabase()
         table = supabase.table(get_table_name("colleges"))
 
+        startIndex = criteria.startIndex
+        stopIndex = startIndex + criteria.limit - 1 #account for zero based indexing
+
         # Helper to apply the common filters (state, dcc, safety, etc.)
         def apply_base_filters(q):
             if criteria.state:
@@ -69,5 +72,5 @@ class CollegeModel:
             query = query.order("name", desc=False)
         
 
-        response = query.limit(criteria.limit).execute()
+        response = query.range(startIndex, stopIndex).execute()
         return response.data
