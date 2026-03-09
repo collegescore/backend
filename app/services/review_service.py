@@ -66,12 +66,14 @@ class ReviewService:
         # Update college's average ratings based on latest reviews
         ratings_rows = ReviewModel().get_ratings_rows(college_slug)
         avg_scores = ReviewService._calculate_avg_scores(ratings_rows)
+        num_reviews = ReviewService.get_num_reviews(college_slug)
         CollegeModel().update_college(
             college_slug,
             {
                 "safety_overall": avg_scores.get("safety_overall"),
                 "inclusivity_overall": avg_scores.get("inclusivity_overall"),
                 "a11y_overall": avg_scores.get("a11y_overall"),
+                "num_reviews": num_reviews,
             },
         )
 
@@ -148,6 +150,10 @@ class ReviewService:
             formatted_reviews.append(formatted_review)
 
         return formatted_reviews
+    
+    @staticmethod
+    def get_num_reviews(college_slug: str):
+        return ReviewModel().get_num_reviews(college_slug)
 
     @staticmethod
     def _sanitize_review_data(review: ReviewAnswers):

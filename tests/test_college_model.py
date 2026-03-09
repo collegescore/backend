@@ -75,11 +75,12 @@ def test_update_college_avgs():
 
     update_avgs = CollegeModel().update_college(
         college_slug,
-        {"safety_overall": 4.5, "inclusivity_overall": 4.5, "a11y_overall": 3.5},
+        {"safety_overall": 4.5, "inclusivity_overall": 4.5, "a11y_overall": 3.5, "num_reviews": 10},
     )
     assert update_avgs.get("safety_overall") == 4.5
     assert update_avgs.get("inclusivity_overall") == 4.5
     assert update_avgs.get("a11y_overall") == 3.5
+    assert update_avgs.get("num_reviews") == 10
 
 
 def test_filter_colleges_by_state():

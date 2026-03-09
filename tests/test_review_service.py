@@ -83,6 +83,10 @@ def test_submit_review_returns_success_message(monkeypatch):
             }
         ]
 
+    # mock result of ReviewModel.get_num_reviews
+    def fake_get_num_reviews(self, slug):
+        return 1
+
     # mock result of CollegeModel.update_college
     def fake_update_college(self, slug, data):
         return {"slug": slug, **data}
@@ -94,6 +98,9 @@ def test_submit_review_returns_success_message(monkeypatch):
     )
     monkeypatch.setattr(
         review_model.ReviewModel, "get_ratings_rows", fake_get_ratings_rows
+    )
+    monkeypatch.setattr(
+        review_model.ReviewModel, "get_num_reviews", fake_get_num_reviews
     )
     monkeypatch.setattr(
         college_model.CollegeModel, "update_college", fake_update_college

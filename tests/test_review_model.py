@@ -122,3 +122,43 @@ def test_get_reviews_by_college_pagination_range_uses_start_and_limit(monkeypatc
     # stop_index should be start + limit - 1 => 6 + 3 - 1 = 8
     assert fake_supabase.query.range_args == (6, 8)
     assert result == [{"id": "r1"}]
+
+
+def test_get_num_reviews_filters_by_slug_and_returns_count(monkeypatch):
+    class FakeQuery:
+        def __init__(self):
+            self.select_args = None
+            self.select_kwargs = None
+            self.eq_args = None
+
+        def select(self, *args, **kwargs):
+            self.select_args = args
+            self.select_kwargs = kwargs
+            return self
+
+        def eq(self, column, value):
+            self.eq_args = (column, value)
+            return self
+
+        def execute(self):
+            return type("Response", (), {"count": 7})()
+
+    class FakeSupabase:
+        def __init__(self):
+            self.table_name = None
+            self.query = FakeQuery()
+
+        def table(self, name):
+            self.table_name = name
+            return self.query
+
+    fake_supabase = FakeSupabase()
+    monkeypatch.setattr(review_model, "get_supabase", lambda: fake_supabase)
+
+    result = ReviewModel().get_num_reviews("state-university")
+
+    assert fake_supabase.table_name == get_table_name("reviews")
+    assert fake_supabase.query.select_args == ("id",)
+    assert fake_supabase.query.select_kwargs == {"count": "exact", "head": True}
+    assert fake_supabase.query.eq_args == ("college_slug", "state-university")
+    assert result == 7

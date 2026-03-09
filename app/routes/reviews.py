@@ -56,8 +56,6 @@ Getting reviews for the college page:
 The /college/[slug] page displays all reviews for a specific college.
 Get all reviews from the review table for the specific college and display them on the page.
 """
-
-
 @router.get("/colleges/{slug}/reviews", response_model=list[ReviewStructure])
 async def get_college_reviews(params: ReviewRequest):
     # Get all reviews for a specific college
@@ -74,16 +72,18 @@ async def get_college_reviews(params: ReviewRequest):
             detail=str(e),
         )
 
-
 """
-Review filters:
-
-Filter and sort reviews
+Getting the number of reviews for a specific college
 """
-
-
-"""
-Not in this route:
-[] review aggregates --> part of the college route
-[] college filtering --> part of the search route
-"""
+@router.get("/colleges/{slug}/reviews/count", response_model=int)
+async def get_college_reviews_count(slug: str):
+    """Get the number of reviews for a specific college"""
+    try:
+        count = ReviewService.get_num_reviews(slug)
+        return count
+    except Exception as e:
+        logger.exception("Failed to fetch college reviews count")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(e),
+        )
