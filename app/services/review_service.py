@@ -28,7 +28,7 @@ class ReviewService:
         "campus_accessibility",
         "disability_community_access",
         "accommodations_reliability",
-        "share_accomodations",
+        "share_accommodations",
         "share_positive",
         "share_challenges",
         "share_community_groups",

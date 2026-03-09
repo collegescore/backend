@@ -1,12 +1,16 @@
 import os
 import requests
+from dotenv import load_dotenv
 from fastapi import Header, HTTPException
 from jose import jwt
+
+load_dotenv()
 
 # This is the "Discovery URL" or "JWKS URL" from your Supabase Dashboard
 JWKS_URL = os.getenv("SUPABASE_DISCOVERY_URL") 
 
 def get_current_user_id(authorization: str = Header(None)):
+    print(f"DEBUG Header: {authorization}") #debug check
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Missing token")
     
