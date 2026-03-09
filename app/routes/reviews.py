@@ -8,7 +8,8 @@ from fastapi import APIRouter, HTTPException, status, Depends
 from app.services.review_service import ReviewService
 from app.schemas.review_schema import ReviewAnswers, ReviewResponse
 
-# You will need a utility to decode Supabase JWTs
+# utility that helps decodes the JWT token from the Authorization header and extracts the user ID,
+# which is then used to associate the review with the correct user in the database.
 from app.utils.auth import get_current_user_id
 
 router = APIRouter()
