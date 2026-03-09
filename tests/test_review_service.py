@@ -7,6 +7,7 @@ from app.models import review_model, college_model
 # A constant to use across tests
 TEST_USER_ID = "user-123-abc"
 
+
 def test_sanitize_review_data_filters_keys():
     review = ReviewAnswers(
         answers={

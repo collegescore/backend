@@ -7,6 +7,7 @@ import logging
 from fastapi import APIRouter, HTTPException, status, Depends
 from app.services.review_service import ReviewService
 from app.schemas.review_schema import ReviewAnswers, ReviewResponse
+
 # You will need a utility to decode Supabase JWTs
 from app.utils.auth import get_current_user_id
 
@@ -22,8 +23,7 @@ The college database should then update the average rating for the college based
 
 @router.post("/reviews", response_model=ReviewResponse)
 async def add_review(
-    review: ReviewAnswers,
-    user_id: str = Depends(get_current_user_id)
+    review: ReviewAnswers, user_id: str = Depends(get_current_user_id)
 ):  # <-- pydantic in schema validate expected input
     """Submit a new review"""
     # At this point, the review data has been validated by the schema
