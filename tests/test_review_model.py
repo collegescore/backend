@@ -1,3 +1,4 @@
+import pytest
 from app.db import get_supabase, get_table_name
 from app.models.review_model import ReviewModel
 
@@ -68,3 +69,31 @@ def test_insert_review_and_avg_ratings():
 
     # Cleanup
     supabase.table(reviews_table).delete().eq("college_slug", college_slug).execute()
+
+
+def test_insert_review_fails_for_non_existent_user():
+    supabase = get_supabase()
+    reviews_table = get_table_name("reviews")
+    college_slug = "test-fail-user"
+
+    # Ensure clean slate/no leftover data from previous attempts
+    supabase.table(reviews_table).delete().eq("college_slug", college_slug).execute()
+
+    # A UUID that definitely doesn't exist as a UID in our auth table
+    fake_user_id = "00000000-0000-0000-0000-000000000000"
+
+    payload = {
+        "college_slug": college_slug,
+        "campus_safety": 5,
+        "user_id": fake_user_id,
+    }
+
+    # Expect the database to block the insert
+    with pytest.raises(Exception) as excinfo:
+        ReviewModel().insert_review(payload)
+
+    # Make sure it failed for the RIGHT reason (Foreign Key)
+
+    assert "violates foreign key constraint" in str(excinfo.value).lower()
+
+    # Note: No final cleanup needed here because 'inserted' never happened!

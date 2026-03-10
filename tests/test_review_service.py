@@ -149,3 +149,12 @@ def test_submit_review_injects_user_id(monkeypatch):
 def test_user_id_in_allowed_columns():
     # This directly tests the class configuration
     assert "user_id" in ReviewService.ALLOWED_INSERT_COLUMNS
+
+
+def test_submit_review_fails_without_user_id():
+    review = ReviewAnswers(answers={"college_slug": "state-university"})
+
+    # Simulating the case where the user_id is None or empty, assert there is an error
+    with pytest.raises(TypeError):
+        # This mimics a call where the 'user_id' argument is missing
+        ReviewService.submit_review(review)
