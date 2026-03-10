@@ -12,7 +12,7 @@ def test_submit_review_unauthorized():
         json={"answers": {"college_slug": "test-uni", "campus_safety": 5}},
     )
 
-    # This proves the 'get_current_user_id' dependency is working, 
+    # This proves the 'get_current_user_id' dependency is working,
     # it wont submit a review without a auth token.
     assert response.status_code == 401
     assert response.json()["detail"] == "Missing token"
