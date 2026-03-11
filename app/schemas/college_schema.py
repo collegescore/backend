@@ -27,4 +27,4 @@ class FilterCollegesRequest(BaseModel):
     min_safety: float = 0.0
     min_inclusivity: float = 0.0
     limit: int = 12
-    start_index: int = 0
+    page: int = 1

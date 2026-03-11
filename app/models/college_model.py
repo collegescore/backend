@@ -1,6 +1,7 @@
 from app.db import get_supabase, get_table_name
 from typing import Dict
 
+from app.lib.utils import get_pagination_range
 from app.schemas.college_schema import FilterCollegesRequest
 
 
@@ -46,8 +47,11 @@ class CollegeModel:
         supabase = get_supabase()
         table = supabase.table(get_table_name("colleges"))
 
-        start_index = criteria.start_index
-        stop_index = start_index + criteria.limit - 1  # account for zero based indexing
+        # range for pagination
+        start_index, stop_index = get_pagination_range(
+            criteria.page,
+            criteria.limit,
+        )
 
         # Helper to apply the common filters (state, dcc, safety, etc.)
         def apply_base_filters(q):

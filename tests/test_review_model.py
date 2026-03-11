@@ -115,12 +115,12 @@ def test_get_reviews_by_college_pagination_range_uses_start_and_limit(monkeypatc
     # Monkeypatch the model module's get_supabase() to force fake client usage.
     monkeypatch.setattr(review_model, "get_supabase", lambda: fake_supabase)
 
-    criteria = ReviewRequest(college_slug="state-university", start_index=6, limit=3)
+    criteria = ReviewRequest(college_slug="state-university", page=3, limit=3)
     result = ReviewModel().get_reviews_by_college(criteria)
 
     # Verify pagination wired correctly.
     assert fake_supabase.query.eq_args == ("college_slug", "state-university")
-    # stop_index should be start + limit - 1 => 6 + 3 - 1 = 8
+    # page=3, limit=3 -> start=(3*3)-3=6, stop=6+3-1=8
     assert fake_supabase.query.range_args == (6, 8)
     assert result == [{"id": "r1"}]
 

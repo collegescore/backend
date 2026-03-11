@@ -21,7 +21,7 @@ class ReviewResponse(BaseModel):
 
 class ReviewRequest(BaseModel):
     college_slug: str
-    start_index: int = 0
+    page: int = 1
     limit: int = 6
 
 

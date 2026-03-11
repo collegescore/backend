@@ -388,8 +388,8 @@ def test_filter_colleges_pagination_range_uses_start_and_limit(monkeypatch):
     # Replace get_supabase() in the model module with our fake client.
     monkeypatch.setattr(college_model, "get_supabase", lambda: fake_supabase)
 
-    criteria = FilterCollegesRequest(start_index=12, limit=5)
+    criteria = FilterCollegesRequest(page=3, limit=5)
     CollegeModel().filter_colleges(criteria)
 
-    # stop_index should be start + limit - 1 => 12 + 5 - 1 = 16
-    assert fake_supabase.query.range_args == (12, 16)
+    # page=3, limit=5 -> start=(3*5)-5=10, stop=10+5-1=14
+    assert fake_supabase.query.range_args == (10, 14)

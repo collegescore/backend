@@ -4,6 +4,7 @@ from app.db import get_supabase, get_table_name
 from typing import Dict
 
 from app.schemas.review_schema import ReviewRequest
+from app.lib.utils import get_pagination_range
 
 
 class ReviewModel:
@@ -21,8 +22,10 @@ class ReviewModel:
         """Get all reviews for a specific college"""
 
         # range for pagination
-        start_index = criteria.start_index
-        stop_index = start_index + criteria.limit - 1
+        start_index, stop_index = get_pagination_range(
+            criteria.page,
+            criteria.limit,
+        )
 
         supabase = get_supabase()
         response = (
