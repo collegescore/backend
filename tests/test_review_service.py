@@ -110,3 +110,183 @@ def test_submit_review_returns_success_message(monkeypatch):
 
     assert result["message"] == "Review submitted successfully"
     assert result["id"] == "test-id"
+
+
+def test_get_reviews_by_college_formats_reviews(monkeypatch):
+    monkeypatch.setenv("EXPOSE_REVIEW_IDENTITIES", "true")
+
+    def fake_get_reviews_by_college(self, slug):
+        return [
+            {
+                "id": "11111111-1111-1111-1111-111111111111",
+                "college_slug": slug,
+                "created_at": "2024-01-01T12:00:00+00:00",
+                "share_accommodations": "Some accommodations",
+                "share_challenges": "Some challenge",
+                "share_positive": "Some positive",
+                "share_community_groups": "Some groups",
+                "show_accommodations": True,
+                "show_challenges": True,
+                "show_positive": True,
+                "show_groups": True,
+                "lgbtq_identity": ["Lesbian", "Transgender"],
+                "poc_identity": ["Black", "Asian"],
+                "disability_identity": ["ADHD", "Black"],
+            }
+        ]
+
+    def fake_get_ratings_rows(self, slug):
+        return [
+            {
+                "campus_safety": 4,
+                "peer_inclusivity": 4,
+                "institution_inclusivity": 3,
+                "student_language": 5,
+                "staff_language": 4,
+                "disability_community_access": 3,
+                "accommodations_reliability": 4,
+                "campus_accessibility": 5,
+            },
+            {
+                "campus_safety": 3,
+                "peer_inclusivity": 3,
+                "institution_inclusivity": 3,
+                "student_language": 3,
+                "staff_language": 3,
+                "disability_community_access": 3,
+                "accommodations_reliability": 3,
+                "campus_accessibility": 3,
+            },
+        ]
+
+    monkeypatch.setattr(
+        review_model.ReviewModel, "get_reviews_by_college", fake_get_reviews_by_college
+    )
+    monkeypatch.setattr(
+        review_model.ReviewModel, "get_ratings_rows", fake_get_ratings_rows
+    )
+
+    result = ReviewService.get_reviews_by_college("state-university")
+
+    assert len(result) == 1
+    review = result[0]
+    assert review["college_slug"] == "state-university"
+    assert review["review_date"] == "2024-01-01"
+    assert review["share_accommodations_text"] == "Some accommodations"
+    assert review["share_challenges_text"] == "Some challenge"
+    assert review["share_positive_text"] == "Some positive"
+    assert review["share_groups_text"] == "Some groups"
+    assert review["identities"] == [
+        "Lesbian",
+        "Transgender",
+        "Black",
+        "Asian",
+        "ADHD",
+    ]
+
+
+def test_get_reviews_by_college_hides_private_sections(monkeypatch):
+    monkeypatch.setenv("EXPOSE_REVIEW_IDENTITIES", "true")
+
+    def fake_get_reviews_by_college(self, slug):
+        return [
+            {
+                "id": "22222222-2222-2222-2222-222222222222",
+                "college_slug": slug,
+                "created_at": "2024-01-02T08:00:00+00:00",
+                "share_accommodations": "Should not show",
+                "share_challenges": "Should not show",
+                "share_positive": None,
+                "share_community_groups": "Should not show",
+                "show_accommodations": False,
+                "show_challenges": False,
+                "show_positive": True,
+                "show_groups": False,
+                "lgbtq_identity": None,
+                "poc_identity": None,
+                "disability_identity": None,
+            }
+        ]
+
+    def fake_get_ratings_rows(self, slug):
+        return [
+            {
+                "campus_safety": 2,
+                "peer_inclusivity": 2,
+                "institution_inclusivity": 2,
+                "student_language": 2,
+                "staff_language": 2,
+                "disability_community_access": 2,
+                "accommodations_reliability": 2,
+                "campus_accessibility": 2,
+            }
+        ]
+
+    monkeypatch.setattr(
+        review_model.ReviewModel, "get_reviews_by_college", fake_get_reviews_by_college
+    )
+    monkeypatch.setattr(
+        review_model.ReviewModel, "get_ratings_rows", fake_get_ratings_rows
+    )
+
+    result = ReviewService.get_reviews_by_college("state-university")
+
+    assert len(result) == 1
+    review = result[0]
+    assert review["review_date"] == "2024-01-02"
+    assert review["share_accommodations_text"] == ""
+    assert review["share_challenges_text"] == ""
+    assert review["share_positive_text"] == ""
+    assert review["share_groups_text"] == ""
+    assert review["identities"] == []
+
+
+def test_get_reviews_by_college_hides_identities_when_flag_disabled(monkeypatch):
+    monkeypatch.setenv("EXPOSE_REVIEW_IDENTITIES", "false")
+
+    def fake_get_reviews_by_college(self, slug):
+        return [
+            {
+                "id": "44444444-4444-4444-4444-444444444444",
+                "college_slug": slug,
+                "created_at": "2024-01-03T08:00:00+00:00",
+                "share_accommodations": "Some accommodations",
+                "share_challenges": "Some challenge",
+                "share_positive": "Some positive",
+                "share_community_groups": "Some groups",
+                "show_accommodations": True,
+                "show_challenges": True,
+                "show_positive": True,
+                "show_groups": True,
+                "lgbtq_identity": ["Lesbian"],
+                "poc_identity": ["Black"],
+                "disability_identity": ["ADHD"],
+            }
+        ]
+
+    def fake_get_ratings_rows(self, slug):
+        return [
+            {
+                "campus_safety": 3,
+                "peer_inclusivity": 3,
+                "institution_inclusivity": 3,
+                "student_language": 3,
+                "staff_language": 3,
+                "disability_community_access": 3,
+                "accommodations_reliability": 3,
+                "campus_accessibility": 3,
+            }
+        ]
+
+    monkeypatch.setattr(
+        review_model.ReviewModel, "get_reviews_by_college", fake_get_reviews_by_college
+    )
+    monkeypatch.setattr(
+        review_model.ReviewModel, "get_ratings_rows", fake_get_ratings_rows
+    )
+
+    result = ReviewService.get_reviews_by_college("state-university")
+
+    assert len(result) == 1
+    review = result[0]
+    assert review["identities"] == []
