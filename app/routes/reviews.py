@@ -4,13 +4,15 @@ Docstring for backend.app.routes.reviews
 
 import logging
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, status, Depends
 from app.services.review_service import ReviewService
 from app.schemas.review_schema import (
     ReviewAnswers,
     ReviewResponse,
     ReviewStructure,
     ReviewRequest,
+    ReviewURLParams
+
 )
 
 router = APIRouter()
@@ -64,21 +66,21 @@ Get all reviews from the review table for the specific college and display them 
 
 
 @router.get("/colleges/{slug}/reviews", response_model=list[ReviewStructure])
-async def get_college_reviews(params: ReviewRequest):
-    # Get all reviews for a specific college
+async def get_college_reviews(
+    slug: str,
+    url: ReviewURLParams = Depends(),
+):
+    criteria = ReviewRequest(college_slug=slug, **url.model_dump()) #combine path param and query params
     try:
-        reviews = ReviewService.get_reviews_by_college(params)
-        return reviews
+        return ReviewService.get_reviews_by_college(criteria)
     except ValueError:
-        # No reviews found -> empty array
         return []
     except Exception as e:
         logger.exception("Failed to fetch college reviews")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=str(e),
-        )
-
+    )
 
 """
 Getting the number of reviews for a specific college
