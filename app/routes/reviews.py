@@ -77,7 +77,7 @@ async def get_college_reviews_by_slug(
     except ValueError:
         return []
     except Exception as e:
-        logger.exception("Failed to fetch college reviews")
+        logger.exception("Failed to fetch college reviews by slug")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=str(e),
