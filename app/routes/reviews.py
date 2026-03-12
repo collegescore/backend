@@ -11,8 +11,7 @@ from app.schemas.review_schema import (
     ReviewResponse,
     ReviewStructure,
     ReviewRequest,
-    ReviewURLParams
-
+    ReviewURLParams,
 )
 
 router = APIRouter()
@@ -70,7 +69,9 @@ async def get_college_reviews(
     slug: str,
     url: ReviewURLParams = Depends(),
 ):
-    criteria = ReviewRequest(college_slug=slug, **url.model_dump()) #combine path param and query params
+    criteria = ReviewRequest(
+        college_slug=slug, **url.model_dump()
+    )  # combine path param and query params
     try:
         return ReviewService.get_reviews_by_college(criteria)
     except ValueError:
@@ -80,7 +81,8 @@ async def get_college_reviews(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=str(e),
-    )
+        )
+
 
 """
 Getting the number of reviews for a specific college

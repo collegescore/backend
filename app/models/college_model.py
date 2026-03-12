@@ -77,7 +77,7 @@ class CollegeModel:
 
         response = query.range(start_index, stop_index).execute()
         return response.data
-    
+
     def get_num_colleges(self, criteria: FilterCollegesRequest):
         """Get the number of colleges that match the given filter criteria."""
         supabase = get_supabase()

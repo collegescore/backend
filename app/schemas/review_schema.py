@@ -22,10 +22,12 @@ class ReviewResponse(BaseModel):
 class ReviewURLParams(BaseModel):
     page: int = 1
     limit: int = 6
-    sort: Optional[str] = None #example of sorting parameter for future features
+    sort: Optional[str] = None  # example of sorting parameter for future features
 
-class ReviewRequest(ReviewURLParams): #extend url params to include slug (path param)
+
+class ReviewRequest(ReviewURLParams):  # extend url params to include slug (path param)
     college_slug: str
+
 
 class ReviewStructure(BaseModel):
     id: UUID

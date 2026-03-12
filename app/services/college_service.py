@@ -30,7 +30,7 @@ class CollegeService:
         if college:
             return CollegeService._format_college(college)
         return None
-    
+
     @staticmethod
     def get_num_colleges(criteria: FilterCollegesRequest):
         return CollegeModel().get_num_colleges(criteria)
