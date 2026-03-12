@@ -393,3 +393,82 @@ def test_filter_colleges_pagination_range_uses_start_and_limit(monkeypatch):
 
     # page=3, limit=5 -> start=(3*5)-5=10, stop=10+5-1=14
     assert fake_supabase.query.range_args == (10, 14)
+
+
+def test_get_num_colleges_applies_filters_and_returns_count(monkeypatch):
+    """Unit test count query filter wiring without hitting real DB."""
+
+    class FakeQuery:
+        def __init__(self):
+            self.eq_calls = []
+            self.gte_calls = []
+
+        def select(self, *_args, **_kwargs):
+            return self
+
+        def eq(self, key, value):
+            self.eq_calls.append((key, value))
+            return self
+
+        def gte(self, key, value):
+            self.gte_calls.append((key, value))
+            return self
+
+        def execute(self):
+            return type("Response", (), {"count": 2})()
+
+    class FakeSupabase:
+        def __init__(self):
+            self.query = FakeQuery()
+
+        def table(self, _name):
+            return self.query
+
+    fake_supabase = FakeSupabase()
+    monkeypatch.setattr(college_model, "get_supabase", lambda: fake_supabase)
+
+    criteria = FilterCollegesRequest(
+        state="CA",
+        has_disability_cultural_center=True,
+        min_safety=3.5,
+        min_inclusivity=2.5,
+    )
+
+    count = CollegeModel().get_num_colleges(criteria)
+
+    assert count == 2
+    assert ("state", "CA") in fake_supabase.query.eq_calls
+    assert ("dcc", True) in fake_supabase.query.eq_calls
+    assert ("safety_overall", 3.5) in fake_supabase.query.gte_calls
+    assert ("inclusivity_overall", 2.5) in fake_supabase.query.gte_calls
+
+
+def test_get_num_colleges_returns_zero_when_count_is_none(monkeypatch):
+    """Unit test defensive fallback when backend returns null count."""
+
+    class FakeQuery:
+        def select(self, *_args, **_kwargs):
+            return self
+
+        def eq(self, *_args, **_kwargs):
+            return self
+
+        def gte(self, *_args, **_kwargs):
+            return self
+
+        def execute(self):
+            return type("Response", (), {"count": None})()
+
+    class FakeSupabase:
+        def __init__(self):
+            self.query = FakeQuery()
+
+        def table(self, _name):
+            return self.query
+
+    fake_supabase = FakeSupabase()
+    monkeypatch.setattr(college_model, "get_supabase", lambda: fake_supabase)
+
+    count = CollegeModel().get_num_colleges(FilterCollegesRequest())
+
+    assert count == 0

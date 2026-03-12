@@ -110,3 +110,17 @@ def test_format_college():
     assert formatted["ratings"]["a11y_overall"] == 4.8
     assert formatted["ratings"]["safety_overall"] == 4.2
     assert formatted["ratings"]["inclusivity_overall"] == 4.5
+
+
+def test_get_num_colleges_delegates_to_model(monkeypatch):
+    """Verifies service returns model count for given filter criteria."""
+
+    def mock_get_num(self, criteria):
+        assert criteria.state == "CA"
+        return 17
+
+    monkeypatch.setattr(college_model.CollegeModel, "get_num_colleges", mock_get_num)
+
+    result = CollegeService.get_num_colleges(FilterCollegesRequest(state="CA"))
+
+    assert result == 17
