@@ -158,6 +158,8 @@ def test_submit_review_fails_without_user_id():
     with pytest.raises(TypeError):
         # This mimics a call where the 'user_id' argument is missing
         ReviewService.submit_review(review)
+
+
 def test_get_reviews_by_college_formats_reviews(monkeypatch):
     monkeypatch.setenv("EXPOSE_REVIEW_IDENTITIES", "true")
 
