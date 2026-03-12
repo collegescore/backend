@@ -1,4 +1,7 @@
 # Contains business logic for handling reviews
+import os
+from typing import Optional
+
 from app.models.college_model import CollegeModel
 from app.schemas.review_schema import ReviewAnswers
 from app.models.review_model import ReviewModel
@@ -35,6 +38,10 @@ class ReviewService:
     }
 
     """Handles review submission and validation"""
+
+    @staticmethod
+    def _should_include_identities() -> bool:
+        return os.getenv("EXPOSE_REVIEW_IDENTITIES", "false").lower() == "true"
 
     @staticmethod
     def submit_review(review: ReviewAnswers, user_id: str):
@@ -78,6 +85,75 @@ class ReviewService:
         }
 
     @staticmethod
+    def get_reviews_by_college(college_slug: str):
+        """Retrieve and format reviews for a given college slug."""
+        raw_data = ReviewModel().get_reviews_by_college(college_slug)
+        formatted_reviews = []
+
+        # Get the overall scores for a11y, inclusion, safety
+        ratings_rows = ReviewModel().get_ratings_rows(college_slug)
+        avg_scores = ReviewService._calculate_avg_scores(ratings_rows)
+
+        for review in raw_data:
+            created_at = review.get("created_at")
+            review_date = created_at[0:10] if isinstance(created_at, str) else ""
+
+            identities = []
+            if ReviewService._should_include_identities():
+                identities = list(
+                    dict.fromkeys(
+                        value
+                        for field in [
+                            "lgbtq_identity",
+                            "poc_identity",
+                            "disability_identity",
+                        ]
+                        for value in (review.get(field) or [])
+                    )
+                )
+
+            # Format review data to be as expected by frontend
+            formatted_review = {
+                "id": review.get("id"),
+                "college_slug": review.get("college_slug"),
+                "review_date": review_date,
+                # Only share the true written response if corresponding show is true
+                "share_accommodations_text": (
+                    review.get("share_accommodations") or ""
+                    if review.get("show_accommodations")
+                    else ""
+                ),
+                "share_challenges_text": (
+                    review.get("share_challenges") or ""
+                    if review.get("show_challenges")
+                    else ""
+                ),
+                "share_positive_text": (
+                    review.get("share_positive") or ""
+                    if review.get("show_positive")
+                    else ""
+                ),
+                "share_groups_text": (
+                    review.get("share_community_groups") or ""
+                    # Only share the true written response if show_groups is true
+                    if review.get("show_groups")
+                    else ""
+                ),
+                # group ratings to match frontend rating type
+                "ratings": {
+                    "a11y_overall": avg_scores.get("a11y_overall"),
+                    "safety_overall": avg_scores.get("safety_overall"),
+                    "inclusivity_overall": avg_scores.get("inclusivity_overall"),
+                },
+                # identities are included only when feature flag is enabled
+                "identities": identities,
+            }
+
+            formatted_reviews.append(formatted_review)
+
+        return formatted_reviews
+
+    @staticmethod
     def _sanitize_review_data(review: ReviewAnswers):
         return {
             key: value
@@ -87,6 +163,9 @@ class ReviewService:
 
     @staticmethod
     def _calculate_avg_scores(rows):
+        def _round_score(value):
+            return round(value, 1) if value is not None else None
+
         def _row_avg(values):
             nums = [v for v in values if v is not None]
             return sum(nums) / len(nums) if nums else None
@@ -136,7 +215,7 @@ class ReviewService:
         )
 
         return {
-            "safety_overall": safety_score,
-            "inclusivity_overall": inclusivity_score,
-            "a11y_overall": accessibility_score,
+            "safety_overall": _round_score(safety_score),
+            "inclusivity_overall": _round_score(inclusivity_score),
+            "a11y_overall": _round_score(accessibility_score),
         }

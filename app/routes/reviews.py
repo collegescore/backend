@@ -6,7 +6,7 @@ import logging
 
 from fastapi import APIRouter, HTTPException, status, Depends
 from app.services.review_service import ReviewService
-from app.schemas.review_schema import ReviewAnswers, ReviewResponse
+from app.schemas.review_schema import ReviewAnswers, ReviewResponse, ReviewStructure
 
 # utility that helps decodes the JWT token from the Authorization header and extracts the user ID,
 # which is then used to associate the review with the correct user in the database.
@@ -60,6 +60,24 @@ Getting reviews for the college page:
 The /college/[slug] page displays all reviews for a specific college.
 Get all reviews from the review table for the specific college and display them on the page.
 """
+
+
+@router.get("/colleges/{slug}/reviews", response_model=list[ReviewStructure])
+async def get_college_reviews_by_slug(slug: str):
+    # Get all reviews for a specific college
+    try:
+        reviews = ReviewService.get_reviews_by_college(slug)
+        return reviews
+    except ValueError:
+        # No reviews found -> empty array
+        return []
+    except Exception as e:
+        logger.exception("Failed to fetch college reviews by slug")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(e),
+        )
+
 
 """
 Review filters:
