@@ -8,6 +8,18 @@ from app.schemas.college_schema import FilterCollegesRequest
 class CollegeModel:
     """Database operations for colleges"""
 
+    @staticmethod
+    def _apply_base_filters(q, criteria: FilterCollegesRequest):
+        if criteria.state:
+            q = q.eq("state", criteria.state)
+        if criteria.has_disability_cultural_center is True:
+            q = q.eq("dcc", True)
+        if criteria.min_safety > 0:
+            q = q.gte("safety_overall", criteria.min_safety)
+        if criteria.min_inclusivity > 0:
+            q = q.gte("inclusivity_overall", criteria.min_inclusivity)
+        return q
+
     def get_college_by_slug(self, slug: str):
         """Get a college by its slug"""
         supabase = get_supabase()
@@ -53,19 +65,7 @@ class CollegeModel:
             criteria.limit,
         )
 
-        # Helper to apply the common filters (state, dcc, safety, etc.)
-        def apply_base_filters(q):
-            if criteria.state:
-                q = q.eq("state", criteria.state)
-            if criteria.has_disability_cultural_center is True:
-                q = q.eq("dcc", True)
-            if criteria.min_safety > 0:
-                q = q.gte("safety_overall", criteria.min_safety)
-            if criteria.min_inclusivity > 0:
-                q = q.gte("inclusivity_overall", criteria.min_inclusivity)
-            return q
-
-        query = apply_base_filters(table.select("*"))
+        query = CollegeModel._apply_base_filters(table.select("*"), criteria)
 
         # Sort by accessability score
         if criteria.sort_by == "a11y_high_low":
@@ -77,3 +77,13 @@ class CollegeModel:
 
         response = query.range(start_index, stop_index).execute()
         return response.data
+    
+    def get_num_colleges(self, criteria: FilterCollegesRequest):
+        """Get the number of colleges that match the given filter criteria."""
+        supabase = get_supabase()
+        query = supabase.table(get_table_name("colleges")).select(
+            "id", count="exact", head=True
+        )
+        query = CollegeModel._apply_base_filters(query, criteria)
+        response = query.execute()
+        return response.count or 0
