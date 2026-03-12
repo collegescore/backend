@@ -65,7 +65,7 @@ Get all reviews from the review table for the specific college and display them 
 
 
 @router.get("/colleges/{slug}/reviews", response_model=list[ReviewStructure])
-async def get_college_reviews(
+async def get_college_reviews_by_slug(
     slug: str,
     url: ReviewURLParams = Depends(),
 ):
