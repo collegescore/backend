@@ -55,6 +55,8 @@ class CollegeModel:
         -Filtering by state (e.g., only show colleges in CA)
         -Filtering for colleges that have a disability cultural center
         -Filtering for colleges with minimum safety and inclusivity scores
+        -Page number for pagination
+        -Limit for how many colleges to return for a page
         """
 
         supabase = get_supabase()
