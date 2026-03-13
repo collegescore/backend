@@ -4,6 +4,9 @@ from app.services.review_service import ReviewService
 from app.schemas.review_schema import ReviewAnswers
 from app.models import review_model, college_model
 
+# A constant to use across tests
+TEST_USER_ID = "user-123-abc"
+
 
 def test_sanitize_review_data_filters_keys():
     review = ReviewAnswers(
@@ -56,7 +59,7 @@ def test_submit_review_requires_college_slug():
     review = ReviewAnswers(answers={"campus_safety": 4})
 
     with pytest.raises(ValueError, match="College slug is required"):
-        ReviewService.submit_review(review)
+        ReviewService.submit_review(review, TEST_USER_ID)
 
 
 def test_submit_review_returns_success_message(monkeypatch):
@@ -106,10 +109,55 @@ def test_submit_review_returns_success_message(monkeypatch):
         }
     )
 
-    result = ReviewService.submit_review(review)
+    result = ReviewService.submit_review(review, TEST_USER_ID)
 
     assert result["message"] == "Review submitted successfully"
     assert result["id"] == "test-id"
+
+
+def test_submit_review_injects_user_id(monkeypatch):
+    captured_payload = {}
+
+    def fake_insert_review(self, payload):
+        nonlocal captured_payload
+        captured_payload = payload
+        return {"id": "test-uuid"}
+
+    # Necessary mocks to get past validation
+    monkeypatch.setattr(review_model.ReviewModel, "insert_review", fake_insert_review)
+    monkeypatch.setattr(
+        college_model.CollegeModel,
+        "get_college_by_slug",
+        lambda s, slug: {"slug": slug},
+    )
+    monkeypatch.setattr(
+        review_model.ReviewModel, "get_ratings_rows", lambda s, slug: []
+    )
+    monkeypatch.setattr(
+        college_model.CollegeModel, "update_college", lambda s, slug, data: None
+    )
+
+    review = ReviewAnswers(answers={"college_slug": "test-college"})
+
+    ReviewService.submit_review(review, "real-user-id-456")
+
+    # check if captured payload get the user_id?
+    assert captured_payload["user_id"] == "real-user-id-456"
+    assert "college_slug" in captured_payload
+
+
+def test_user_id_in_allowed_columns():
+    # This directly tests the class configuration
+    assert "user_id" in ReviewService.ALLOWED_INSERT_COLUMNS
+
+
+def test_submit_review_fails_without_user_id():
+    review = ReviewAnswers(answers={"college_slug": "state-university"})
+
+    # Simulating the case where the user_id is None or empty, assert there is an error
+    with pytest.raises(TypeError):
+        # This mimics a call where the 'user_id' argument is missing
+        ReviewService.submit_review(review)
 
 
 def test_get_reviews_by_college_formats_reviews(monkeypatch):

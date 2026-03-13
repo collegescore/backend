@@ -17,6 +17,8 @@ class EmailService:
         return EmailModel().insert_email(email)
 
     @staticmethod
+    # the logic in this funciton is replicated in src/lib/emailValidation.ts in the frontend.
+    # if changes logic here, make sure to update there as well.
     def _validate_email(email: str) -> bool:
         # email: usernamename@address
         # ^(?!\.)(?!.*\.\.)[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+ allowed characters in username, prevents consecutive periods
