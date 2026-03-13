@@ -59,5 +59,8 @@ class CollegeService:
         fuzzy search for colleges.
         Returns the top `limit` colleges that best match the query.
         """
-        raw_data = CollegeModel().search_colleges(query, limit)
-        return [CollegeService._format_college(c) for c in raw_data]
+        if not query or not query.strip():
+            return []
+        
+        colleges = CollegeModel().search_colleges(query, limit)
+        return [CollegeService._format_college(c) for c in colleges]
