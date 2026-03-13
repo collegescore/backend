@@ -14,6 +14,10 @@ from app.schemas.review_schema import (
     ReviewURLParams,
 )
 
+# utility that helps decodes the JWT token from the Authorization header and extracts the user ID,
+# which is then used to associate the review with the correct user in the database.
+from app.utils.auth import get_current_user_id
+
 router = APIRouter()
 logger = logging.getLogger(__name__)
 """
@@ -26,7 +30,7 @@ The college database should then update the average rating for the college based
 
 @router.post("/reviews", response_model=ReviewResponse)
 async def add_review(
-    review: ReviewAnswers,
+    review: ReviewAnswers, user_id: str = Depends(get_current_user_id)
 ):  # <-- pydantic in schema validate expected input
     """Submit a new review"""
     # At this point, the review data has been validated by the schema
@@ -42,7 +46,7 @@ async def add_review(
     """
     try:
         # Pass to service layer to handle business logic of actual submit
-        result = ReviewService.submit_review(review)
+        result = ReviewService.submit_review(review, user_id)
 
         return result  # return success response and review ID
 

@@ -1,0 +1,41 @@
+import os
+import requests
+from dotenv import load_dotenv
+from fastapi import Header, HTTPException
+from jose import jwt
+
+load_dotenv()
+
+# This is the "Discovery URL" or "JWKS URL" from your Supabase Dashboard
+JWKS_URL = os.getenv("SUPABASE_DISCOVERY_URL")
+
+
+def get_current_user_id(authorization: str = Header(None)):
+    if JWKS_URL is None:
+        print("CRITICAL: SUPABASE_DISCOVERY_URL is not set")
+        raise HTTPException(status_code=500, detail="Auth configuration error")
+
+    jwks = requests.get(JWKS_URL).json()
+
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Missing token")
+
+    token = authorization.split(" ")[1]
+
+    try:
+        # 1. Fetch the keys from Supabase (Discovery URL)
+        jwks = requests.get(JWKS_URL).json()
+
+        # 2. Decode using the JWKS
+        # The library automatically matches the 'kid' (Key ID) for you
+        payload = jwt.decode(
+            token,
+            jwks,
+            algorithms=[
+                "ES256"
+            ],  # Supabase uses alg ES256 for JWTs in our project settings
+            audience="authenticated",
+        )
+        return payload.get("sub")
+    except Exception as e:
+        raise HTTPException(status_code=401, detail=f"Auth failed: {str(e)}")
