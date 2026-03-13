@@ -111,6 +111,7 @@ def test_format_college():
     assert formatted["ratings"]["safety_overall"] == 4.2
     assert formatted["ratings"]["inclusivity_overall"] == 4.5
 
+
 def test_search_colleges_formatting(monkeypatch):
     """
     Verifies that the search service returns data with the nested 'ratings' structure.
@@ -138,12 +139,13 @@ def test_search_colleges_formatting(monkeypatch):
 
     assert len(results) == 1
     college = results[0]
-    
+
     # Verify nesting logic was applied
     assert "ratings" in college
     assert college["ratings"]["a11y_overall"] == 4.0
     assert college["name"] == "Search University"
     assert college["slug"] == "search-result"
+
 
 def test_search_colleges_empty_query_returns_nothing(monkeypatch):
     """

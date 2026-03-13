@@ -61,6 +61,6 @@ class CollegeService:
         """
         if not query or not query.strip():
             return []
-        
+
         colleges = CollegeModel().search_colleges(query, limit)
         return [CollegeService._format_college(c) for c in colleges]
