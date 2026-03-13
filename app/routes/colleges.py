@@ -12,14 +12,14 @@ async def filter_colleges(params: FilterCollegesRequest = Depends()):
     return CollegeService.filter_colleges(params)
 
 
+@router.get("/search")
+async def search_colleges(q: str = ""):
+    return CollegeService.search_colleges(q)
+
+
 """Get college details by slug"""
 
 
 @router.get("/{slug}")
 async def get_college_by_slug(slug: str):
     return CollegeService.get_college_by_slug(slug)
-
-
-@router.get("/search")
-async def search_colleges(q: str = ""):
-    return CollegeService.search_colleges(q)
