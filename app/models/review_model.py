@@ -19,10 +19,10 @@ class ReviewModel:
         return response.data[0]
 
     def get_reviews_by_college(self, criteria: ReviewRequest):
-        """Get a page with k reviews for a specific college
+        """Get a page n with k reviews for a specific college
         criteria can include:
         -College slug to filter reviews
-        -Page number for pagination
+        -Page number for pagination 
         -Limit for how many reviews to return for a page
         """
 
