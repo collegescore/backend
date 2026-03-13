@@ -28,6 +28,7 @@ class FilterCollegesRequest(BaseModel):
     min_inclusivity: float = 0.0
     limit: int = 12
 
+
 class CollegeSearchRequest(BaseModel):
     # The search query string (e.g., "Washington")
     q: str = ""

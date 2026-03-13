@@ -52,11 +52,11 @@ class CollegeService:
             "inclusivity_overall": college.get("inclusivity_overall"),
         }
         return college
-    
+
     @staticmethod
     def search_colleges(query: str, limit: int = 10):
         """
-        fuzzy search for colleges. 
+        fuzzy search for colleges.
         Returns the top `limit` colleges that best match the query.
         """
         raw_data = CollegeModel().search_colleges(query, limit)
