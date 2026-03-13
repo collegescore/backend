@@ -21,7 +21,7 @@ class ReviewResponse(BaseModel):
 
 class ReviewURLParams(BaseModel):
     page: int = 1
-    limit: int = 6
+    limit: int = 4
     sort: Optional[str] = None  # example of sorting parameter for future features
 
 
