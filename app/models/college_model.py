@@ -100,7 +100,7 @@ class CollegeModel:
         response = (
             supabase.table(get_table_name("colleges"))
             .select("*")
-            .or_(f"name.ilike.%{query}%,city.ilike.%${query}%,state.ilike.%{query}%")
+            .or_(f"name.ilike.%{query}%,city.ilike.%{query}%,state.ilike.%{query}%")
             .limit(limit)
             .execute()
         )
