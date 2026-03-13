@@ -10,6 +10,7 @@ class CollegeModel:
 
     @staticmethod
     def _apply_base_filters(q, criteria: FilterCollegesRequest):
+        """Apply base filters to the query based on the given criteria."""
         if criteria.state:
             q = q.eq("state", criteria.state)
         if criteria.has_disability_cultural_center is True:
