@@ -92,3 +92,16 @@ class CollegeModel:
 
         response = query.limit(criteria.limit).execute()
         return response.data
+
+    def search_colleges(self, query: str, limit: int = 10):
+        supabase = get_supabase()
+        # Search for colleges that match the query in the name, city, or state fields.
+        # We use ilike for case-insensitive partial matching.
+        response = (
+            supabase.table(get_table_name("colleges"))
+            .select("*")
+            .or_(f"name.ilike.%{query}%,city.ilike.%{query}%,state.ilike.%{query}%")
+            .limit(limit)
+            .execute()
+        )
+        return response.data

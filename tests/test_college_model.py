@@ -333,3 +333,60 @@ def test_multiple_filters_and_sort_combined_works():
 
     finally:
         supabase.table(table).delete().in_("slug", slugs).execute()
+
+
+def test_search_colleges_multi_field():
+    supabase = get_supabase()
+    table = get_table_name("colleges")
+    model = CollegeModel()
+
+    # Unique slugs and a specific search term "Apple"
+    slugs = ["search-name", "search-city", "search-state", "search-none"]
+
+    # Cleanup before starting
+    supabase.table(table).delete().in_("slug", slugs).execute()
+
+    supabase.table(table).insert(
+        [
+            {
+                "slug": "search-name",
+                "name": "Apple University",
+                "city": "Cupertino",
+                "state": "CA",
+            },
+            {
+                "slug": "search-city",
+                "name": "Tech Institute",
+                "city": "Apple Valley",
+                "state": "MN",
+            },
+            {
+                "slug": "search-state",
+                "name": "Fruit State College",
+                "city": "Orlando",
+                "state": "AP",  # 'AP' contains 'Ap'
+            },
+            {
+                "slug": "search-none",
+                "name": "Banana College",
+                "city": "Miami",
+                "state": "FL",
+            },
+        ]
+    ).execute()
+
+    try:
+        # Search for "Ap" (Case-insensitive)
+        results = model.search_colleges("ap")
+
+        # We only care about our test slugs to avoid noise
+        found_slugs = [c["slug"] for c in results if c["slug"] in slugs]
+
+        assert len(found_slugs) == 3
+        assert "search-name" in found_slugs  # Matches Name
+        assert "search-city" in found_slugs  # Matches City
+        assert "search-state" in found_slugs  # Matches State
+        assert "search-none" not in found_slugs  # Matches nothing
+
+    finally:
+        supabase.table(table).delete().in_("slug", slugs).execute()
