@@ -6,7 +6,13 @@ import logging
 
 from fastapi import APIRouter, HTTPException, status, Depends
 from app.services.review_service import ReviewService
-from app.schemas.review_schema import ReviewAnswers, ReviewResponse, ReviewStructure
+from app.schemas.review_schema import (
+    ReviewAnswers,
+    ReviewResponse,
+    ReviewStructure,
+    ReviewRequest,
+    ReviewURLParams,
+)
 
 # utility that helps decodes the JWT token from the Authorization header and extracts the user ID,
 # which is then used to associate the review with the correct user in the database.
@@ -63,13 +69,16 @@ Get all reviews from the review table for the specific college and display them 
 
 
 @router.get("/colleges/{slug}/reviews", response_model=list[ReviewStructure])
-async def get_college_reviews_by_slug(slug: str):
-    # Get all reviews for a specific college
+async def get_college_reviews_by_slug(
+    slug: str,
+    url: ReviewURLParams = Depends(),
+):
+    criteria = ReviewRequest(
+        college_slug=slug, **url.model_dump()
+    )  # combine path param and query params
     try:
-        reviews = ReviewService.get_reviews_by_college(slug)
-        return reviews
+        return ReviewService.get_reviews_by_college(criteria)
     except ValueError:
-        # No reviews found -> empty array
         return []
     except Exception as e:
         logger.exception("Failed to fetch college reviews by slug")
@@ -80,14 +89,19 @@ async def get_college_reviews_by_slug(slug: str):
 
 
 """
-Review filters:
-
-Filter and sort reviews
+Getting the number of reviews for a specific college
 """
 
 
-"""
-Not in this route:
-[] review aggregates --> part of the college route
-[] college filtering --> part of the search route
-"""
+@router.get("/colleges/{slug}/reviews/count", response_model=int)
+async def get_college_reviews_count(slug: str):
+    """Get the number of reviews for a specific college"""
+    try:
+        count = ReviewService.get_num_reviews(slug)
+        return count
+    except Exception as e:
+        logger.exception("Failed to fetch college reviews count")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(e),
+        )

@@ -32,6 +32,10 @@ class CollegeService:
         return None
 
     @staticmethod
+    def get_num_colleges(criteria: FilterCollegesRequest):
+        return CollegeModel().get_num_colleges(criteria)
+
+    @staticmethod
     def _format_college(college):
         """Format a single college's data to match frontend expectations
         {id: 1,

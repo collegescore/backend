@@ -153,3 +153,17 @@ def test_search_colleges_empty_query_returns_nothing(monkeypatch):
     """
     results = CollegeService.search_colleges("")
     assert results == []
+
+
+def test_get_num_colleges_delegates_to_model(monkeypatch):
+    """Verifies service returns model count for given filter criteria."""
+
+    def mock_get_num(self, criteria):
+        assert criteria.state == "CA"
+        return 17
+
+    monkeypatch.setattr(college_model.CollegeModel, "get_num_colleges", mock_get_num)
+
+    result = CollegeService.get_num_colleges(FilterCollegesRequest(state="CA"))
+
+    assert result == 17

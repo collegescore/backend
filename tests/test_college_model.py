@@ -1,6 +1,7 @@
 from app.db import get_supabase, get_table_name
 from app.models.college_model import CollegeModel
 from app.schemas.college_schema import FilterCollegesRequest
+from app.models import college_model
 import pytest
 
 
@@ -74,11 +75,17 @@ def test_update_college_avgs():
 
     update_avgs = CollegeModel().update_college(
         college_slug,
-        {"safety_overall": 4.5, "inclusivity_overall": 4.5, "a11y_overall": 3.5},
+        {
+            "safety_overall": 4.5,
+            "inclusivity_overall": 4.5,
+            "a11y_overall": 3.5,
+            "num_reviews": 10,
+        },
     )
     assert update_avgs.get("safety_overall") == 4.5
     assert update_avgs.get("inclusivity_overall") == 4.5
     assert update_avgs.get("a11y_overall") == 3.5
+    assert update_avgs.get("num_reviews") == 10
 
 
 def test_filter_colleges_by_state():
@@ -390,3 +397,135 @@ def test_search_colleges_multi_field():
 
     finally:
         supabase.table(table).delete().in_("slug", slugs).execute()
+
+
+def test_filter_colleges_pagination_range_uses_start_and_limit(monkeypatch):
+    """
+    Unit test for pagination math only.
+
+    We fake the Supabase query builder so we can assert the exact `.range(start, stop)`
+    values without depending on real DB rows.
+    """
+
+    class FakeQuery:
+        def __init__(self):
+            self.range_args = None
+
+        def select(self, *_args, **_kwargs):
+            return self
+
+        def eq(self, *_args, **_kwargs):
+            return self
+
+        def gte(self, *_args, **_kwargs):
+            return self
+
+        def order(self, *_args, **_kwargs):
+            return self
+
+        def range(self, start, stop):
+            # Capture the exact pagination bounds passed by CollegeModel.
+            self.range_args = (start, stop)
+            return self
+
+        def execute(self):
+            # Return a response-like object that matches what the model expects.
+            return type("Response", (), {"data": []})()
+
+    class FakeSupabase:
+        def __init__(self):
+            # Keep one query object so we can inspect calls after model execution.
+            self.query = FakeQuery()
+
+        def table(self, _name):
+            # Mimic `supabase.table(...)` by returning our fake query chain.
+            return self.query
+
+    fake_supabase = FakeSupabase()
+    # Replace get_supabase() in the model module with our fake client.
+    monkeypatch.setattr(college_model, "get_supabase", lambda: fake_supabase)
+
+    criteria = FilterCollegesRequest(page=3, limit=5)
+    CollegeModel().filter_colleges(criteria)
+
+    # page=3, limit=5 -> start=(3*5)-5=10, stop=10+5-1=14
+    assert fake_supabase.query.range_args == (10, 14)
+
+
+def test_get_num_colleges_applies_filters_and_returns_count(monkeypatch):
+    """Unit test count query filter wiring without hitting real DB."""
+
+    class FakeQuery:
+        def __init__(self):
+            self.eq_calls = []
+            self.gte_calls = []
+
+        def select(self, *_args, **_kwargs):
+            return self
+
+        def eq(self, key, value):
+            self.eq_calls.append((key, value))
+            return self
+
+        def gte(self, key, value):
+            self.gte_calls.append((key, value))
+            return self
+
+        def execute(self):
+            return type("Response", (), {"count": 2})()
+
+    class FakeSupabase:
+        def __init__(self):
+            self.query = FakeQuery()
+
+        def table(self, _name):
+            return self.query
+
+    fake_supabase = FakeSupabase()
+    monkeypatch.setattr(college_model, "get_supabase", lambda: fake_supabase)
+
+    criteria = FilterCollegesRequest(
+        state="CA",
+        has_disability_cultural_center=True,
+        min_safety=3.5,
+        min_inclusivity=2.5,
+    )
+
+    count = CollegeModel().get_num_colleges(criteria)
+
+    assert count == 2
+    assert ("state", "CA") in fake_supabase.query.eq_calls
+    assert ("dcc", True) in fake_supabase.query.eq_calls
+    assert ("safety_overall", 3.5) in fake_supabase.query.gte_calls
+    assert ("inclusivity_overall", 2.5) in fake_supabase.query.gte_calls
+
+
+def test_get_num_colleges_returns_zero_when_count_is_none(monkeypatch):
+    """Unit test defensive fallback when backend returns null count."""
+
+    class FakeQuery:
+        def select(self, *_args, **_kwargs):
+            return self
+
+        def eq(self, *_args, **_kwargs):
+            return self
+
+        def gte(self, *_args, **_kwargs):
+            return self
+
+        def execute(self):
+            return type("Response", (), {"count": None})()
+
+    class FakeSupabase:
+        def __init__(self):
+            self.query = FakeQuery()
+
+        def table(self, _name):
+            return self.query
+
+    fake_supabase = FakeSupabase()
+    monkeypatch.setattr(college_model, "get_supabase", lambda: fake_supabase)
+
+    count = CollegeModel().get_num_colleges(FilterCollegesRequest())
+
+    assert count == 0
