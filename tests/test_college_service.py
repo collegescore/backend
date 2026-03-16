@@ -112,6 +112,49 @@ def test_format_college():
     assert formatted["ratings"]["inclusivity_overall"] == 4.5
 
 
+def test_search_colleges_formatting(monkeypatch):
+    """
+    Verifies that the search service returns data with the nested 'ratings' structure.
+    """
+    mock_data = [
+        {
+            "slug": "search-result",
+            "name": "Search University",
+            "city": "Search City",
+            "state": "SS",
+            "a11y_overall": 4.0,
+            "safety_overall": 4.0,
+            "inclusivity_overall": 4.0,
+        }
+    ]
+
+    # Mock the Model search method
+    def mock_search(self, query, limit=10):
+        return mock_data
+
+    monkeypatch.setattr(college_model.CollegeModel, "search_colleges", mock_search)
+
+    # Call the service
+    results = CollegeService.search_colleges("Search")
+
+    assert len(results) == 1
+    college = results[0]
+
+    # Verify nesting logic was applied
+    assert "ratings" in college
+    assert college["ratings"]["a11y_overall"] == 4.0
+    assert college["name"] == "Search University"
+    assert college["slug"] == "search-result"
+
+
+def test_search_colleges_empty_query_returns_nothing(monkeypatch):
+    """
+    Verifies that an empty search doesn't or returns empty.
+    """
+    results = CollegeService.search_colleges("")
+    assert results == []
+
+
 def test_get_num_colleges_delegates_to_model(monkeypatch):
     """Verifies service returns model count for given filter criteria."""
 

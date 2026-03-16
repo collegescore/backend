@@ -12,6 +12,11 @@ async def filter_colleges(params: FilterCollegesRequest = Depends()):
     return CollegeService.filter_colleges(params)
 
 
+@router.get("/search")
+async def search_colleges(q: str = ""):
+    return CollegeService.search_colleges(q)
+
+
 @router.get("/filter/count")
 async def get_num_colleges(params: FilterCollegesRequest = Depends()):
     return CollegeService.get_num_colleges(params)
