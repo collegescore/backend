@@ -14,8 +14,10 @@ Key improvements over revised-backend/integrations.py:
 from __future__ import annotations
 
 import os
+import threading
+import time
 from dataclasses import dataclass
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Iterable, Optional
 
 import requests
 
@@ -24,6 +26,39 @@ CENSUS_GEOCODER_URL = (
     "https://geocoding.geo.census.gov/geocoder/geographies/coordinates"
 )
 CENSUS_ACS5_URL = "https://api.census.gov/data/2023/acs/acs5"
+
+# College Scorecard returns at most 100 schools per request
+SCORECARD_BATCH_SIZE = 100
+
+# Only request what parse_scorecard_school() reads; full records are very large
+_SCORECARD_FIELDS = ",".join(
+    [
+        "id",
+        "ope8_id",
+        "ope6_id",
+        "location.lat",
+        "location.lon",
+        "school.name",
+        "school.city",
+        "school.state",
+        "school.school_url",
+        "school.ownership",
+        "school.degrees_awarded.predominant",
+        "latest.student.size",
+        "latest.student.grad_students",
+        "latest.student.enrollment.all",
+        "latest.student.demographics.race_ethnicity",
+        "latest.student.demographics.first_generation",
+        "latest.completion.consumer_rate",
+    ]
+)
+
+_ACS_FIELDS = (
+    "NAME,B03002_001E,B03002_003E,B03002_012E,B03002_006E,"
+    "B03002_004E,B03002_007E,B03002_005E,B03002_008E,B03002_009E"
+)
+
+_RETRY_STATUSES = {429, 500, 502, 503, 504}
 
 _OWNERSHIP_MAP = {
     1: "Public",
@@ -47,6 +82,50 @@ class GeoIdentifiers:
     place_name: Optional[str] = None
     cbsa_code: Optional[str] = None  # 5-digit metro/micropolitan CBSA code
     cbsa_name: Optional[str] = None
+
+
+def _get_json(
+    url: str,
+    params: Dict[str, str],
+    timeout: int = 30,
+    attempts: int = 3,
+    missing_ok: bool = False,
+) -> Any:
+    """
+    GET a JSON document, retrying temporary failures.
+
+    Errors name only the host and the kind of failure. The exceptions raised by
+    `requests` include the full URL, which would put API keys in the output.
+    With `missing_ok`, "no data" responses (204/404) return None.
+    """
+    host = url.split("/")[2]
+    problem = "no response"
+    for attempt in range(attempts):
+        if attempt:
+            time.sleep(2**attempt)
+        try:
+            resp = requests.get(url, params=params, timeout=timeout)
+        except requests.RequestException as exc:
+            problem = type(exc).__name__
+            continue
+        if missing_ok and resp.status_code in (204, 404):
+            return None
+        if resp.status_code == 200:
+            try:
+                return resp.json()
+            except ValueError:
+                raise RuntimeError(f"{host} did not return JSON") from None
+        problem = f"HTTP {resp.status_code}"
+        if resp.status_code not in _RETRY_STATUSES:
+            break
+    raise RuntimeError(f"{host} request failed: {problem}")
+
+
+def _scorecard_key(api_key: Optional[str] = None) -> str:
+    key = api_key or os.getenv("SCORECARD_API_KEY")
+    if not key:
+        raise RuntimeError("SCORECARD_API_KEY is not set.")
+    return key
 
 
 def parse_scorecard_school(school: Dict[str, Any]) -> Dict[str, Any]:
@@ -115,6 +194,30 @@ def parse_scorecard_school(school: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+def fetch_scorecard_schools_by_id(
+    unitids: Iterable[str], api_key: Optional[str] = None
+) -> Dict[str, Dict[str, Any]]:
+    """Fetch many schools by UNITID, returning {unitid: parsed school}."""
+    key = _scorecard_key(api_key)
+    ids = list(dict.fromkeys(str(u) for u in unitids))
+    schools: Dict[str, Dict[str, Any]] = {}
+    for start in range(0, len(ids), SCORECARD_BATCH_SIZE):
+        data = _get_json(
+            SCORECARD_URL,
+            {
+                "api_key": key,
+                "id": ",".join(ids[start : start + SCORECARD_BATCH_SIZE]),
+                "per_page": str(SCORECARD_BATCH_SIZE),
+                "fields": _SCORECARD_FIELDS,
+                "keys_nested": "true",
+            },
+        )
+        for raw in data.get("results", []):
+            parsed = parse_scorecard_school(raw)
+            schools[parsed["ipeds_unitid"]] = parsed
+    return schools
+
+
 def fetch_scorecard_school(
     *,
     api_key: Optional[str] = None,
@@ -130,11 +233,7 @@ def fetch_scorecard_school(
     validated name+state search. When searching by name, scores all candidates
     and returns None unless there is a single unambiguous high-confidence match.
     """
-    key = api_key or os.getenv("SCORECARD_API_KEY")
-    if not key:
-        raise RuntimeError("SCORECARD_API_KEY is not set.")
-
-    params: Dict[str, str] = {"api_key": key, "per_page": "10"}
+    params: Dict[str, str] = {"api_key": _scorecard_key(api_key), "per_page": "10"}
     if ipeds_unitid:
         params["id"] = str(ipeds_unitid)
     elif name:
@@ -144,9 +243,7 @@ def fetch_scorecard_school(
     else:
         raise ValueError("Provide either ipeds_unitid or name.")
 
-    resp = requests.get(SCORECARD_URL, params=params, timeout=timeout)
-    resp.raise_for_status()
-    results = resp.json().get("results", [])
+    results = _get_json(SCORECARD_URL, params, timeout=timeout).get("results", [])
     if not results:
         return None
 
@@ -244,9 +341,9 @@ def geocode_coordinates(
         "layers": "all",
         "format": "json",
     }
-    resp = requests.get(CENSUS_GEOCODER_URL, params=params, timeout=timeout)
-    resp.raise_for_status()
-    return parse_census_geocoder_response(resp.json())
+    return parse_census_geocoder_response(
+        _get_json(CENSUS_GEOCODER_URL, params, timeout=timeout)
+    )
 
 
 def parse_acs_demographics_row(
@@ -277,42 +374,48 @@ def parse_acs_demographics_row(
     }
 
 
-def fetch_census_demographics(
-    geo: GeoIdentifiers, api_key: Optional[str] = None, timeout: int = 15
-) -> Optional[Dict[str, Any]]:
+class CensusDemographics:
     """
-    Fetch ACS 5-year race/ethnicity demographics for a college's Census Place,
-    automatically falling back to its County if the campus is unincorporated.
+    ACS 5-year race/ethnicity demographics by Census place or county.
+
+    Downloads each state's places and counties once and reuses them, so enriching
+    thousands of colleges takes about two requests per state. Safe to share
+    between threads.
     """
-    key = api_key or os.getenv("CENSUS_API_KEY")
-    fields = (
-        "NAME,B03002_001E,B03002_003E,B03002_012E,B03002_006E,"
-        "B03002_004E,B03002_007E,B03002_005E,B03002_008E,B03002_009E"
-    )
 
-    attempts = []
-    if geo.place_fips:
-        attempts.append(("place", f"place:{geo.place_fips}", geo.place_name or ""))
-    county_3 = geo.county_fips[-3:]
-    attempts.append(("county", f"county:{county_3}", f"County FIPS {geo.county_fips}"))
+    def __init__(self, api_key: Optional[str] = None):
+        self._key = api_key or os.getenv("CENSUS_API_KEY")
+        self._tables: Dict[tuple[str, str], Dict[str, list[str]]] = {}
+        self._lock = threading.Lock()
 
-    for scope, for_clause, fallback_name in attempts:
-        params: Dict[str, Any] = {
-            "get": fields,
-            "for": for_clause,
-            "in": f"state:{geo.state_fips}",
-        }
-        if key:
-            params["key"] = key
+    def _table(self, state_fips: str, scope: str) -> Dict[str, list[str]]:
+        with self._lock:
+            cached = self._tables.get((state_fips, scope))
+            if cached is not None:
+                return cached
+            params = {
+                "get": _ACS_FIELDS,
+                "for": f"{scope}:*",
+                "in": f"state:{state_fips}",
+            }
+            if self._key:
+                params["key"] = self._key
+            # Territories other than Puerto Rico have no ACS data
+            data = _get_json(CENSUS_ACS5_URL, params, missing_ok=True) or []
+            # The last column of each row is the place or county code
+            table = {row[-1]: row for row in data[1:]}
+            self._tables[(state_fips, scope)] = table
+            return table
 
-        resp = requests.get(CENSUS_ACS5_URL, params=params, timeout=timeout)
-        if resp.status_code != 200:
-            continue
-        data = resp.json()
-        if len(data) > 1:
-            row = data[1]
-            parsed = parse_acs_demographics_row(row, scope, row[0] or fallback_name)
-            if parsed:
-                return parsed
-
-    return None
+    def lookup(self, geo: GeoIdentifiers) -> Optional[Dict[str, Any]]:
+        """Return place demographics, or the county's if there are none."""
+        areas = [("county", geo.county_fips[-3:])]
+        if geo.place_fips:
+            areas.insert(0, ("place", geo.place_fips))
+        for scope, code in areas:
+            row = self._table(geo.state_fips, scope).get(code)
+            if row:
+                parsed = parse_acs_demographics_row(row, scope, row[0])
+                if parsed:
+                    return parsed
+        return None
