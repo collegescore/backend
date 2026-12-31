@@ -57,7 +57,11 @@ class ReviewModel:
                 "staff_language,"
                 "disability_community_access,"
                 "accommodations_reliability,"
-                "campus_accessibility"
+                "campus_accessibility,"
+                "accessibility_rating,"
+                "safety_rating,"
+                "inclusivity_rating,"
+                "category_ratings"
             )
             .eq("college_slug", college_slug)
             .execute()

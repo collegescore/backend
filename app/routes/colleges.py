@@ -22,6 +22,13 @@ async def get_num_colleges(params: FilterCollegesRequest = Depends()):
     return CollegeService.get_num_colleges(params)
 
 
+@router.get("/compare")
+async def compare_colleges(slugs: str = ""):
+    """Fetch multiple colleges by comma-separated slugs for side-by-side comparison."""
+    slug_list = [s.strip() for s in slugs.split(",") if s.strip()]
+    return CollegeService.compare_colleges(slug_list)
+
+
 """Get college details by slug"""
 
 

@@ -1,3 +1,4 @@
+import json
 from app.models.college_model import CollegeModel
 from app.schemas.college_schema import FilterCollegesRequest
 
@@ -27,13 +28,36 @@ class CollegeService:
     @staticmethod
     def get_college_by_slug(slug: str):
         college = CollegeModel().get_college_by_slug(slug)
-        if college:
-            return CollegeService._format_college(college)
-        return None
+        if not college:
+            return None
+        formatted = CollegeService._format_college(college)
+        # Compute category_rating_averages dynamically if not cached on the college row
+        if not formatted.get("category_rating_averages"):
+            from app.models.review_model import ReviewModel
+            from app.services.review_service import ReviewService
+
+            try:
+                rows = ReviewModel().get_ratings_rows(slug)
+                cat_avgs = ReviewService._calculate_category_rating_averages(rows)
+                if cat_avgs:
+                    formatted["category_rating_averages"] = cat_avgs
+            except ValueError:
+                pass
+        return formatted
 
     @staticmethod
     def get_num_colleges(criteria: FilterCollegesRequest):
         return CollegeModel().get_num_colleges(criteria)
+
+    @staticmethod
+    def compare_colleges(slugs: list[str], max_slugs: int = 10):
+        """Fetch and format up to max_slugs unique colleges for side-by-side comparison."""
+        unique_slugs = list(dict.fromkeys(s for s in slugs if s))[:max_slugs]
+        if not unique_slugs:
+            return []
+        colleges = CollegeModel().get_colleges_by_slugs(unique_slugs)
+        by_slug = {c["slug"]: CollegeService._format_college(c) for c in colleges}
+        return [by_slug[s] for s in unique_slugs if s in by_slug]
 
     @staticmethod
     def _format_college(college):
@@ -55,6 +79,18 @@ class CollegeService:
             "safety_overall": college.get("safety_overall"),
             "inclusivity_overall": college.get("inclusivity_overall"),
         }
+        # Parse optional JSON-encoded metadata columns if stored as strings
+        for json_field in (
+            "accessibility_info",
+            "university_summary",
+            "category_rating_averages",
+        ):
+            raw_val = college.get(json_field)
+            if isinstance(raw_val, str):
+                try:
+                    college[json_field] = json.loads(raw_val)
+                except json.JSONDecodeError:
+                    college[json_field] = None
         return college
 
     @staticmethod
