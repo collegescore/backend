@@ -4,10 +4,15 @@ from supabase import create_client
 _supabase_instance = None
 
 
+def using_test_tables() -> bool:
+    # Default to test tables so a missing setting never touches real data.
+    # Production must set USE_TEST_TABLES=false.
+    return os.getenv("USE_TEST_TABLES", "true").strip().lower() != "false"
+
+
 def get_table_name(base_name: str) -> str:
-    use_test_tables = os.getenv("USE_TEST_TABLES", "false").lower() == "true"
     prefix = os.getenv("TEST_TABLE_PREFIX", "test_")
-    return f"{prefix}{base_name}" if use_test_tables else base_name
+    return f"{prefix}{base_name}" if using_test_tables() else base_name
 
 
 def get_supabase():

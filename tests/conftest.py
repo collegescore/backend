@@ -15,7 +15,7 @@ load_dotenv(BACKEND_DIR / ".env")
 
 # If no test tables are enabled, skip these tests
 def _skip_if_no_test_tables():
-    if os.getenv("USE_TEST_TABLES", "false").lower() != "true":
+    if os.getenv("USE_TEST_TABLES", "true").strip().lower() == "false":
         pytest.skip("USE_TEST_TABLES is not enabled")
     if not os.getenv("SUPABASE_URL") or not os.getenv("SUPABASE_SECRET_KEY"):
         pytest.skip("Supabase credentials are not set")
