@@ -14,7 +14,7 @@ def test_insert_success():
     payload = {
         "college_slug": college_slug,
         "is_lgbtq": "yes",
-        "lgbtq_identity": ["gay", "transgender"],
+        "lgbtq_identity": "gay, transgender",
         "campus_safety": 4,
         "peer_inclusivity": 4,
         "institution_inclusivity": 3,
@@ -28,7 +28,7 @@ def test_insert_success():
     assert "id" in inserted
     assert inserted.get("college_slug") == college_slug
     assert inserted.get("is_lgbtq") == "yes"
-    assert inserted.get("lgbtq_identity") == ["gay", "transgender"]
+    assert inserted.get("lgbtq_identity") == "gay, transgender"
     assert inserted.get("campus_safety") == 4
     assert inserted.get("peer_inclusivity") == 4
     assert inserted.get("institution_inclusivity") == 3

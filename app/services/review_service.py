@@ -481,7 +481,9 @@ class ReviewService:
             except (TypeError, ValueError):
                 raise ValueError("Attendance years must be valid integers")
             if end_int < start_int:
-                raise ValueError("Attendance end year cannot be earlier than start year")
+                raise ValueError(
+                    "Attendance end year cannot be earlier than start year"
+                )
 
         return payload
 
