@@ -6,6 +6,9 @@ CLI runner to enrich existing Supabase `colleges` rows with:
    Geocoder (using lat/lon from College Scorecard).
 3. City/county diversity demographics from the US Census ACS 5-year API.
 
+Data goes in the college_scorecard and college_census tables, and is then merged into
+colleges (see migrations/002_college_sources.sql, which must be run first).
+
 Safe by default: previews changes unless --apply is passed, and refuses to write
 to the real `colleges` table unless --real-tables is passed too.
 
@@ -23,10 +26,11 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from dotenv import load_dotenv
 
@@ -36,6 +40,7 @@ if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
 from app.db import get_supabase, get_table_name  # noqa: E402
+from scripts.college_sources import merge_sources, save_source  # noqa: E402
 from scripts.crosswalk.sources import (  # noqa: E402
     SCORECARD_BATCH_SIZE,
     CensusDemographics,
@@ -113,47 +118,41 @@ def find_scorecard_schools(rows: List[Dict[str, Any]]) -> Dict[str, Dict[str, An
 
 def build_update(
     row: Dict[str, Any], school: Dict[str, Any], census: CensusDemographics
-) -> Dict[str, Any]:
-    """Build the column updates for one college, keeping existing details."""
-    update: Dict[str, Any] = {
-        "ipeds_unitid": school["ipeds_unitid"],
-        "university_summary": {
+) -> Tuple[Dict[str, Any], Dict[str, Dict[str, Any]]]:
+    """One college's new ID columns, and its data for each source's table."""
+    columns: Dict[str, Any] = {"ipeds_unitid": school["ipeds_unitid"]}
+    if school.get("opeid"):
+        columns["opeid"] = school["opeid"]
+    data = {
+        "scorecard": {
+            # Keep earlier values that Scorecard no longer provides
             **_as_dict(row.get("university_summary")),
             **{k: v for k, v in school["university_summary"].items() if v is not None},
-        },
+        }
     }
-    if school.get("opeid"):
-        update["opeid"] = school["opeid"]
 
     lat, lon = school.get("lat"), school.get("lon")
     geo = geocode_coordinates(lat, lon) if lat is not None and lon is not None else None
     if not geo:
-        return update
+        return columns, data
 
-    update["county_fips"] = geo.county_fips
+    columns["county_fips"] = geo.county_fips
     # Never overwrite existing place_fips or cbsa_code with None
     if geo.place_fips:
-        update["place_fips"] = geo.place_fips
+        columns["place_fips"] = geo.place_fips
     if geo.cbsa_code:
-        update["cbsa_code"] = geo.cbsa_code
+        columns["cbsa_code"] = geo.cbsa_code
 
     diversity = census.lookup(geo)
     if diversity:
-        accessibility_info = _as_dict(row.get("accessibility_info"))
-        update["accessibility_info"] = {
-            **accessibility_info,
-            "city_overview": {
-                **_as_dict(accessibility_info.get("city_overview")),
-                "diversity": diversity,
-            },
-        }
-    return update
+        data["census"] = diversity
+    return columns, data
 
 
 def enrich(
     supabase: Any, table: str, rows: List[Dict[str, Any]], apply: bool
 ) -> Counter:
-    """Enrich the rows in batches, saving each college as soon as it is ready."""
+    """Enrich the rows, saving and merging each batch as soon as it is ready."""
     census = CensusDemographics()
     counts: Counter = Counter()
 
@@ -175,16 +174,31 @@ def enrich(
                 else:
                     jobs[pool.submit(build_update, row, school, census)] = slug
 
+            collected_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            source_rows: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
             for job in as_completed(jobs):
                 slug = jobs[job]
                 try:
-                    update = job.result()
+                    columns, data = job.result()
                     if apply:
-                        supabase.table(table).update(update).eq("slug", slug).execute()
+                        supabase.table(table).update(columns).eq("slug", slug).execute()
                 except Exception as exc:
                     report("ERROR", slug, str(exc))
                     continue
-                report("OK" if apply else "DRY", slug, ", ".join(sorted(update)))
+                for source, values in data.items():
+                    source_rows[source].append(
+                        {
+                            "college_slug": slug,
+                            "data": values,
+                            "collected_at": collected_at,
+                        }
+                    )
+                found = ", ".join(sorted([*columns, *data]))
+                report("OK" if apply else "DRY", slug, found)
+            if apply and source_rows:
+                for source, new_rows in source_rows.items():
+                    save_source(supabase, source, new_rows)
+                merge_sources(supabase)
             print(f"{min(start + len(batch), len(rows))}/{len(rows)} done", flush=True)
     return counts
 

@@ -23,6 +23,7 @@ python -m scripts.crosswalk.enrich_colleges --limit 10      # preview
 python -m scripts.crosswalk.enrich_colleges --all --apply   # save every college
 ```
 
+- Run `migrations/002_college_sources.sql` first. Data goes in `college_scorecard` and `college_census`, and is then merged into `colleges`.
 - `USE_TEST_TABLES` decides which tables are used. Writing to the real `colleges` table also requires `--real-tables`. Back it up first.
 - Colleges that already have this data are skipped, so if a run stops, run the same command again to continue. Use `--refresh` to update them anyway.
 - `SKIP` means Scorecard has no matching school. `REVIEW` means the ID belongs to a school in another state, so nothing was saved. `ERROR` rows are retried on the next run.
