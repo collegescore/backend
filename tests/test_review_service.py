@@ -140,6 +140,7 @@ def test_submit_review_injects_user_id(monkeypatch):
     monkeypatch.setattr(
         review_model.ReviewModel, "get_ratings_rows", lambda s, slug: []
     )
+    monkeypatch.setattr(review_model.ReviewModel, "get_num_reviews", lambda s, slug: 1)
     monkeypatch.setattr(
         college_model.CollegeModel, "update_college", lambda s, slug, data: None
     )
@@ -351,3 +352,279 @@ def test_get_reviews_by_college_hides_identities_when_flag_disabled(monkeypatch)
     assert len(result) == 1
     review = result[0]
     assert review["identities"] == []
+    assert review["reviewer_context"] is None
+
+
+def test_sanitize_revised_review_and_category_ratings():
+    review = ReviewAnswers(
+        answers={
+            "college_slug": "uw-seattle",
+            "relationship_to_university": "Current student",
+            "accessibility_rating": 4,
+            "safety_rating": 5,
+            "inclusivity_rating": 4,
+            "experience_text": "Great DRS team",
+            "topics": ["Disability services", "Housing"],
+            "disability_services_rating": 5,
+            "academic_accommodations_rating": 4,
+            "academic_accomodations_rating": 4,
+            "use_a11y_services": "Yes",
+            "is_disabled": "Yes",
+            "disability_identity": "Deaf",
+            "is_lgbtq": "No",
+            "unknown_field": "drop_me",
+        }
+    )
+
+    payload = ReviewService._sanitize_review_data(review)
+    assert payload["accessibility_rating"] == 4.0
+    assert payload["category_ratings"] == {
+        "disability_services": 5.0,
+        "academic_accommodations": 4.0,
+    }
+    assert payload["use_a11y_services"] == "Yes"
+    assert "unknown_field" not in payload
+
+
+def test_sanitize_rejects_out_of_range_rating():
+    review = ReviewAnswers(
+        answers={"college_slug": "uw-seattle", "accessibility_rating": 9}
+    )
+    with pytest.raises(ValueError, match="between 1 and 5"):
+        ReviewService._sanitize_review_data(review)
+
+
+def test_calculate_avg_scores_direct_ratings():
+    rows = [
+        {"accessibility_rating": 4, "safety_rating": 5, "inclusivity_rating": 3},
+        {"accessibility_rating": 2, "safety_rating": 3, "inclusivity_rating": 5},
+    ]
+    result = ReviewService._calculate_avg_scores(rows)
+    assert result["a11y_overall"] == pytest.approx(3.0)
+    assert result["safety_overall"] == pytest.approx(4.0)
+    assert result["inclusivity_overall"] == pytest.approx(4.0)
+
+
+def test_experience_text_gated_by_show_experience(monkeypatch):
+    monkeypatch.setenv("EXPOSE_REVIEW_IDENTITIES", "false")
+
+    monkeypatch.setattr(
+        review_model.ReviewModel,
+        "get_reviews_by_college",
+        lambda self, criteria: [
+            {
+                "id": "55555555-5555-5555-5555-555555555555",
+                "college_slug": "uw-seattle",
+                "created_at": "2026-01-10T00:00:00+00:00",
+                "experience_text": "Unmoderated text",
+                "show_experience": False,
+                "accessibility_rating": 4,
+                "safety_rating": 4,
+                "inclusivity_rating": 5,
+                "race_ethnicity": "Asian",
+            },
+            {
+                "id": "66666666-6666-6666-6666-666666666666",
+                "college_slug": "uw-seattle",
+                "created_at": "2026-01-11T00:00:00+00:00",
+                "experience_text": "Approved text",
+                "show_experience": True,
+                "accessibility_rating": 5,
+                "safety_rating": 5,
+                "inclusivity_rating": 5,
+            },
+        ],
+    )
+    monkeypatch.setattr(
+        review_model.ReviewModel, "get_ratings_rows", lambda self, slug: []
+    )
+
+    result = ReviewService.get_reviews_by_college(
+        ReviewRequest(college_slug="uw-seattle")
+    )
+    assert result[0]["experience_text"] == ""
+    assert result[0]["reviewer_context"] is None
+    assert result[1]["experience_text"] == "Approved text"
+
+
+def test_sanitize_rejects_malformed_category_ratings_string():
+    bad_json = ReviewAnswers(
+        answers={"college_slug": "uw-seattle", "category_ratings": "not-json"}
+    )
+    with pytest.raises(ValueError, match="valid JSON object"):
+        ReviewService._sanitize_review_data(bad_json)
+
+    bad_value = ReviewAnswers(
+        answers={
+            "college_slug": "uw-seattle",
+            "category_ratings": '{"disability_services": "five"}',
+        }
+    )
+    with pytest.raises(ValueError, match="Invalid rating value"):
+        ReviewService._sanitize_review_data(bad_value)
+
+
+def test_get_reviews_handles_malformed_category_ratings_without_crashing(monkeypatch):
+    monkeypatch.setattr(
+        review_model.ReviewModel,
+        "get_reviews_by_college",
+        lambda self, criteria: [
+            {
+                "id": "77777777-7777-7777-7777-777777777777",
+                "college_slug": "uw-seattle",
+                "created_at": "2026-01-12T00:00:00+00:00",
+                "category_ratings": {
+                    "disability_services": 4,
+                    "transportation": "bad-value",
+                    "safety": 99,
+                },
+            }
+        ],
+    )
+    monkeypatch.setattr(
+        review_model.ReviewModel, "get_ratings_rows", lambda self, slug: []
+    )
+
+    result = ReviewService.get_reviews_by_college(
+        ReviewRequest(college_slug="uw-seattle")
+    )
+    assert result[0]["category_ratings"] == {"disability_services": 4.0}
+
+
+def test_sanitize_rejects_unallowed_topics_relationship_and_category_keys():
+    with pytest.raises(ValueError, match="Invalid topic"):
+        ReviewService._sanitize_review_data(
+            ReviewAnswers(
+                answers={"college_slug": "uw-seattle", "topics": ["Injected spam"]}
+            )
+        )
+
+    with pytest.raises(ValueError, match="Invalid relationship_to_university"):
+        ReviewService._sanitize_review_data(
+            ReviewAnswers(
+                answers={
+                    "college_slug": "uw-seattle",
+                    "relationship_to_university": "Arbitrary text",
+                }
+            )
+        )
+
+    with pytest.raises(ValueError, match="Invalid category rating key"):
+        ReviewService._sanitize_review_data(
+            ReviewAnswers(
+                answers={
+                    "college_slug": "uw-seattle",
+                    "category_ratings": {"injected_category": 5},
+                }
+            )
+        )
+
+
+def test_free_text_identities_require_show_identity_text_even_when_flag_enabled(
+    monkeypatch,
+):
+    monkeypatch.setenv("EXPOSE_REVIEW_IDENTITIES", "true")
+    monkeypatch.setattr(
+        review_model.ReviewModel,
+        "get_reviews_by_college",
+        lambda self, criteria: [
+            {
+                "id": "88888888-8888-8888-8888-888888888888",
+                "college_slug": "uw-seattle",
+                "created_at": "2026-01-13T00:00:00+00:00",
+                "relationship_to_university": "Injected text",
+                "topics": ["Housing", "Unmoderated spam"],
+                "category_ratings": {"housing_fake": 5, "disability_services": 4},
+                "race_ethnicity": "Asian",
+                "race_ethnicity_text": "Unmoderated self-description",
+                "disability_identity": "Unmoderated disability text",
+                "lgbtq_identity": "Unmoderated lgbtq text",
+                "show_identity_text": False,
+            },
+            {
+                "id": "99999999-9999-9999-9999-999999999999",
+                "college_slug": "uw-seattle",
+                "created_at": "2026-01-14T00:00:00+00:00",
+                "race_ethnicity_text": "Approved self-description",
+                "disability_identity": "Deaf",
+                "lgbtq_identity": "Bisexual",
+                "show_identity_text": True,
+            },
+        ],
+    )
+    monkeypatch.setattr(
+        review_model.ReviewModel, "get_ratings_rows", lambda self, slug: []
+    )
+
+    result = ReviewService.get_reviews_by_college(
+        ReviewRequest(college_slug="uw-seattle")
+    )
+
+    # First review: unallowed values stripped, free-text identities hidden
+    assert result[0]["relationship_to_university"] is None
+    assert result[0]["topics"] == ["Housing"]
+    assert result[0]["category_ratings"] == {"disability_services": 4.0}
+    assert result[0]["reviewer_context"]["race_ethnicity"] == "Asian"
+    assert result[0]["reviewer_context"]["race_ethnicity_text"] is None
+    assert result[0]["reviewer_context"]["disability_identity"] is None
+    assert result[0]["reviewer_context"]["lgbtq_identity"] is None
+    assert result[0]["identities"] == []
+
+    # Second review: approved free-text identities shown
+    assert (
+        result[1]["reviewer_context"]["race_ethnicity_text"]
+        == "Approved self-description"
+    )
+    assert result[1]["reviewer_context"]["disability_identity"] == "Deaf"
+    assert result[1]["reviewer_context"]["lgbtq_identity"] == "Bisexual"
+
+
+def test_legacy_review_uses_own_ratings_not_college_average(monkeypatch):
+    monkeypatch.setattr(
+        review_model.ReviewModel,
+        "get_reviews_by_college",
+        lambda self, criteria: [
+            {
+                "id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+                "college_slug": "uw-seattle",
+                "created_at": "2026-01-15T00:00:00+00:00",
+                "campus_safety": 1,
+                "peer_inclusivity": 2,
+                "institution_inclusivity": 2,
+                "campus_accessibility": 3,
+            }
+        ],
+    )
+    # Even if another reviewer gave 5s, this review must show its own 1/2/3 scores
+    result = ReviewService.get_reviews_by_college(
+        ReviewRequest(college_slug="uw-seattle")
+    )
+    assert result[0]["ratings"]["safety_overall"] == pytest.approx(1.0)
+    assert result[0]["ratings"]["inclusivity_overall"] == pytest.approx(2.0)
+    assert result[0]["ratings"]["a11y_overall"] == pytest.approx(3.0)
+
+
+def test_calculate_category_rating_averages():
+    rows = [
+        {"category_ratings": {"disability_services": 4, "transportation": 5}},
+        {"category_ratings": '{"disability_services": 2, "academic_accomodations": 5}'},
+        {"category_ratings": {"disability_services": "bad", "injected": 5}},
+    ]
+    avgs = ReviewService._calculate_category_rating_averages(rows)
+    assert avgs == {
+        "disability_services": {"average": 3.0, "count": 2},
+        "transportation": {"average": 5.0, "count": 1},
+        "academic_accommodations": {"average": 5.0, "count": 1},
+    }
+
+
+def test_sanitize_rejects_inverted_attendance_years():
+    review = ReviewAnswers(
+        answers={
+            "college_slug": "uw-seattle",
+            "attendance_years_start": 2024,
+            "attendance_years_end": 2019,
+        }
+    )
+    with pytest.raises(ValueError, match="earlier than start year"):
+        ReviewService._sanitize_review_data(review)

@@ -94,6 +94,19 @@ class CollegeModel:
         )
         return response.data
 
+    def get_colleges_by_slugs(self, slugs: list[str]):
+        """Get multiple colleges matching the provided list of slugs."""
+        if not slugs:
+            return []
+        supabase = get_supabase()
+        response = (
+            supabase.table(get_table_name("colleges"))
+            .select("*")
+            .in_("slug", slugs)
+            .execute()
+        )
+        return response.data or []
+
     def get_num_colleges(self, criteria: FilterCollegesRequest):
         """Get the number of colleges that match the given filter criteria."""
         supabase = get_supabase()

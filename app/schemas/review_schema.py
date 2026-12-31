@@ -7,7 +7,15 @@ from pydantic import BaseModel
 from typing import Dict, Union, Optional, List
 from app.schemas.college_schema import Ratings
 
-AnswerValue = Union[str, int, bool, List[str], None]
+AnswerValue = Union[
+    str,
+    int,
+    float,
+    bool,
+    List[str],
+    Dict[str, Union[int, float]],
+    None,
+]
 
 
 class ReviewAnswers(BaseModel):
@@ -29,13 +37,34 @@ class ReviewRequest(ReviewURLParams):  # extend url params to include slug (path
     college_slug: str
 
 
+class ReviewerContext(BaseModel):
+    age_category: Optional[str] = None
+    race_ethnicity: Optional[str] = None
+    race_ethnicity_text: Optional[str] = None
+    first_generation_student: Optional[str] = None
+    use_a11y_services: Optional[str] = None
+    is_disabled: Optional[str] = None
+    disability_identity: Optional[str] = None
+    is_lgbtq: Optional[str] = None
+    lgbtq_identity: Optional[str] = None
+
+
 class ReviewStructure(BaseModel):
     id: UUID
     college_slug: str
     review_date: str
+    # Legacy written fields (backward compatibility)
     share_accommodations_text: Optional[str] = None
     share_challenges_text: Optional[str] = None
     share_positive_text: Optional[str] = None
     share_groups_text: Optional[str] = None
+    # Revised 4-step review fields
+    relationship_to_university: Optional[str] = None
+    attendance_start_year: Optional[int] = None
+    attendance_end_year: Optional[int] = None
+    experience_text: Optional[str] = None
+    topics: Optional[List[str]] = None
+    category_ratings: Optional[Dict[str, float]] = None
+    reviewer_context: Optional[ReviewerContext] = None
     ratings: Ratings
     identities: Optional[List[str]] = None

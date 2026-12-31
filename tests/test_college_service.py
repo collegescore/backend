@@ -167,3 +167,32 @@ def test_get_num_colleges_delegates_to_model(monkeypatch):
     result = CollegeService.get_num_colleges(FilterCollegesRequest(state="CA"))
 
     assert result == 17
+
+
+def test_compare_colleges_preserves_order_and_deduplicates(monkeypatch):
+    def mock_by_slugs(self, slugs):
+        assert slugs == ["stanford", "uw"]
+        return [
+            {
+                "slug": "uw",
+                "name": "UW",
+                "city": "Seattle",
+                "state": "WA",
+                "a11y_overall": 4.0,
+            },
+            {
+                "slug": "stanford",
+                "name": "Stanford",
+                "city": "Stanford",
+                "state": "CA",
+                "a11y_overall": 4.8,
+            },
+        ]
+
+    monkeypatch.setattr(
+        college_model.CollegeModel, "get_colleges_by_slugs", mock_by_slugs
+    )
+
+    results = CollegeService.compare_colleges(["stanford", "uw", "stanford"])
+    assert [c["slug"] for c in results] == ["stanford", "uw"]
+    assert results[0]["ratings"]["a11y_overall"] == 4.8
