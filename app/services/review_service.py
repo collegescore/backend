@@ -3,6 +3,7 @@ import json
 import os
 from typing import Any, Dict, List, Optional
 
+from app.db import using_test_tables
 from app.models.college_model import CollegeModel
 from app.schemas.review_schema import ReviewAnswers, ReviewRequest
 from app.models.review_model import ReviewModel
@@ -128,7 +129,11 @@ class ReviewService:
 
     @staticmethod
     def _should_include_identities() -> bool:
-        return os.getenv("EXPOSE_REVIEW_IDENTITIES", "false").lower() == "true"
+        # If unset, show identities only for test data, never for real reviews.
+        setting = os.getenv("EXPOSE_REVIEW_IDENTITIES", "").strip().lower()
+        if not setting:
+            return using_test_tables()
+        return setting == "true"
 
     @staticmethod
     def _validate_rating(name: str, value: Any) -> Optional[float]:
