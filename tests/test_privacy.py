@@ -211,15 +211,15 @@ def test_college_scores_and_identity_summary_gated_below_k():
             "a11y_overall": 4.5,
             "safety_overall": 4.0,
             "inclusivity_overall": 4.2,
-            "num_reviews": 12,
+            "num_reviews": 40,
             "category_rating_averages": {
                 "disability_services": {"average": 4.5, "count": 10},
                 "transportation": {"average": 3.0, "count": 4},
             },
             "identity_summary": {
-                "disabled": 12,
-                "lgbtq": 5,
-                "age_categories": {"18-25": 10, "50+": 2},
+                "disabled": 32,
+                "lgbtq": 29,
+                "age_categories": {"18-25": 30, "50+": 2},
             },
         }
     )
@@ -229,8 +229,8 @@ def test_college_scores_and_identity_summary_gated_below_k():
         "disability_services": {"average": 4.5, "count": 10}
     }
     assert unlocked["identity_summary"] == {
-        "disabled": 12,
-        "age_categories": {"18-25": 10},
+        "disabled": 32,
+        "age_categories": {"18-25": 30},
     }
 
 

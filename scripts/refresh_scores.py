@@ -3,7 +3,7 @@
 Modes:
   - Default (no flags): recompute every college with a rejected review (post-migration 005).
   - --due: recompute every college with pending review updates whose weekly window has elapsed
-           (run on a weekly cron schedule for batched-or-weekly aggregate refreshes).
+           (Vercel does this every day: see app/routes/cron.py and vercel.json).
   - --all: recompute every college that has any review.
 
 Uses the test tables unless USE_TEST_TABLES=false.

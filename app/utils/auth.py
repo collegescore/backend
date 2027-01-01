@@ -20,8 +20,7 @@ def get_current_claims(authorization: str = Header(None)) -> Dict[str, Any]:
         print("CRITICAL: SUPABASE_DISCOVERY_URL is not set")
         raise HTTPException(status_code=500, detail="Auth configuration error")
 
-    jwks = requests.get(JWKS_URL).json()
-
+    # Check this before asking Supabase for its keys, so that it costs nothing
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Missing token")
 
@@ -29,7 +28,7 @@ def get_current_claims(authorization: str = Header(None)) -> Dict[str, Any]:
 
     try:
         # 1. Fetch the keys from Supabase (Discovery URL)
-        jwks = requests.get(JWKS_URL).json()
+        jwks = requests.get(JWKS_URL, timeout=5).json()
 
         # 2. Decode using the JWKS
         # The library automatically matches the 'kid' (Key ID) for you

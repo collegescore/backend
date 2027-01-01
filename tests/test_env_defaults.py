@@ -44,7 +44,7 @@ def test_privacy_config_defaults_and_overrides(monkeypatch):
     assert get_privacy_config() == {
         "min_reviews_for_scores": 10,
         "min_reviews_for_category": 10,
-        "min_reviews_for_identity_group": 10,
+        "min_reviews_for_identity_group": 30,
         "min_reviews_for_role": 5,
         "aggregate_batch_size": 5,
         "aggregate_max_age_days": 7,

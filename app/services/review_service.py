@@ -620,7 +620,7 @@ class ReviewService:
         if not rows:
             return []
         slugs = list(
-            dict.fromkeys(r.get("college_slug") for r in rows if r.get("college_slug"))
+            dict.fromkeys(r["college_slug"] for r in rows if r.get("college_slug"))
         )
         college_names: Dict[str, str] = {}
         if slugs:

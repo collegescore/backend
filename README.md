@@ -31,6 +31,13 @@ College staff ask for access at `/colleges/<slug>/edit`, and administrators deci
 update is a new row in `college_updates`, and the site shows the latest. Undoing one
 adds another row, so nothing is ever erased.
 
+## Scheduled score refresh
+
+Scores update after 5 review changes, or once a change has waited 7 days. Vercel calls
+`/v0/cron/refresh-scores` every day (see `vercel.json`) to publish the changes that have
+waited. Set `CRON_SECRET` to a long random string in the Vercel project's production
+settings first: without it, every run is refused.
+
 ## Accessibility & Contributing
 
 College Score aims for **WCAG 2.2 Level AA** across the platform and follows the
