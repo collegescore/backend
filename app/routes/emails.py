@@ -9,7 +9,9 @@ router = APIRouter()
 async def add_email(payload: EmailPayload):
     # Add logic to handle adding the email
     try:
-        result = EmailService.add_email(payload.email)
+        result = EmailService.add_email(
+            payload.email, target_college=payload.target_college
+        )
         # return service susccess message
         return result
 

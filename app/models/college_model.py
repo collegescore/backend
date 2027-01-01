@@ -1,5 +1,5 @@
-from app.db import get_supabase, get_table_name
-from typing import Dict
+from app.db import get_supabase, get_table_name, using_test_tables
+from typing import Any, Dict
 
 from app.lib.utils import get_pagination_range
 from app.schemas.college_schema import FilterCollegesRequest
@@ -139,3 +139,58 @@ class CollegeModel:
         query = CollegeModel._apply_base_filters(query, criteria)
         response = query.execute()
         return response.count or 0
+
+    def get_colleges_pending_refresh(self, cutoff_iso: str):
+        """Colleges with pending review updates whose last refresh is null or older than cutoff."""
+        supabase = get_supabase()
+        response = (
+            supabase.table(get_table_name("colleges"))
+            .select("slug, pending_review_updates, last_aggregated_at")
+            .gt("pending_review_updates", 0)
+            .or_(f"last_aggregated_at.is.null,last_aggregated_at.lte.{cutoff_iso}")
+            .execute()
+        )
+        return response.data or []
+
+    def increment_pending_updates(self, slug: str) -> Dict[str, Any]:
+        """Atomically increment pending_review_updates on a college row and return the new count + last_aggregated_at."""
+        response = (
+            get_supabase()
+            .rpc(
+                "increment_college_pending_updates",
+                {"use_test_tables": using_test_tables(), "target_slug": slug},
+            )
+            .execute()
+        )
+        if not response.data:
+            raise ValueError("College not found")
+        row = response.data[0] if isinstance(response.data, list) else response.data
+        return row
+
+    def apply_score_refresh(
+        self, slug: str, data: Dict[str, Any], consumed_pending: int
+    ) -> Dict[str, Any]:
+        """Atomically write refreshed college aggregates and subtract consumed_pending from pending_review_updates."""
+        response = (
+            get_supabase()
+            .rpc(
+                "apply_college_score_refresh",
+                {
+                    "use_test_tables": using_test_tables(),
+                    "target_slug": slug,
+                    "p_safety_overall": data.get("safety_overall"),
+                    "p_inclusivity_overall": data.get("inclusivity_overall"),
+                    "p_a11y_overall": data.get("a11y_overall"),
+                    "p_num_reviews": data.get("num_reviews", 0),
+                    "p_category_rating_averages": data.get("category_rating_averages"),
+                    "p_identity_summary": data.get("identity_summary"),
+                    "p_snapshot_at": data.get("last_aggregated_at"),
+                    "p_consumed_pending": max(int(consumed_pending or 0), 0),
+                },
+            )
+            .execute()
+        )
+        if not response.data:
+            raise ValueError("Failed to update college")
+        row = response.data[0] if isinstance(response.data, list) else response.data
+        return row

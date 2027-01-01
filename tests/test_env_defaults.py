@@ -1,7 +1,7 @@
 import pytest
 
 from app.db import get_table_name
-from app.services.review_service import ReviewService
+from app.privacy import get_privacy_config
 
 
 def _set_env(monkeypatch, name, value):
@@ -30,21 +30,28 @@ def test_real_tables_are_used_only_when_explicitly_requested(
     assert get_table_name("reviews") == expected
 
 
-@pytest.mark.parametrize(
-    "use_test_tables, expose, expected",
-    [
-        (None, None, True),
-        ("true", None, True),
-        ("false", None, False),
-        ("false", "", False),
-        ("false", "typo", False),
-        ("false", "true", True),
-        ("true", "false", False),
-    ],
-)
-def test_identities_default_to_hidden_for_real_reviews(
-    monkeypatch, use_test_tables, expose, expected
-):
-    _set_env(monkeypatch, "USE_TEST_TABLES", use_test_tables)
-    _set_env(monkeypatch, "EXPOSE_REVIEW_IDENTITIES", expose)
-    assert ReviewService._should_include_identities() is expected
+def test_privacy_config_defaults_and_overrides(monkeypatch):
+    for key in (
+        "PRIVACY_MIN_REVIEWS_FOR_SCORES",
+        "PRIVACY_MIN_REVIEWS_FOR_CATEGORY",
+        "PRIVACY_MIN_REVIEWS_FOR_IDENTITY_GROUP",
+        "PRIVACY_MIN_REVIEWS_FOR_ROLE",
+        "PRIVACY_AGGREGATE_BATCH_SIZE",
+        "PRIVACY_AGGREGATE_MAX_AGE_DAYS",
+    ):
+        monkeypatch.delenv(key, raising=False)
+
+    assert get_privacy_config() == {
+        "min_reviews_for_scores": 10,
+        "min_reviews_for_category": 10,
+        "min_reviews_for_identity_group": 30,
+        "min_reviews_for_role": 5,
+        "aggregate_batch_size": 5,
+        "aggregate_max_age_days": 7,
+    }
+
+    monkeypatch.setenv("PRIVACY_MIN_REVIEWS_FOR_SCORES", "15")
+    monkeypatch.setenv("PRIVACY_AGGREGATE_BATCH_SIZE", "invalid")
+    cfg = get_privacy_config()
+    assert cfg["min_reviews_for_scores"] == 15
+    assert cfg["aggregate_batch_size"] == 5
