@@ -241,7 +241,11 @@ def test_batched_aggregate_refresh_uses_atomic_increment_and_triggers_at_m_or_we
     monkeypatch.setattr(
         ReviewService,
         "refresh_college_scores",
-        staticmethod(lambda slug: refreshes.append(slug)),
+        staticmethod(
+            lambda slug, consumed_pending=None: refreshes.append(
+                (slug, consumed_pending)
+            )
+        ),
     )
 
     recent = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
@@ -268,7 +272,7 @@ def test_batched_aggregate_refresh_uses_atomic_increment_and_triggers_at_m_or_we
         },
     )
     assert ReviewService.record_college_review_change("uw") is True
-    assert refreshes == ["uw"]
+    assert refreshes == [("uw", 5)]
 
     # 3. Atomic increment returns 1, but last_aggregated_at is 8 days ago -> refreshes immediately
     stale = (datetime.now(timezone.utc) - timedelta(days=8)).isoformat()
@@ -281,16 +285,111 @@ def test_batched_aggregate_refresh_uses_atomic_increment_and_triggers_at_m_or_we
         },
     )
     assert ReviewService.record_college_review_change("uw") is True
-    assert refreshes == ["uw", "uw"]
+    assert refreshes == [("uw", 5), ("uw", 1)]
 
 
-def test_published_num_reviews_uses_batched_college_count(monkeypatch):
+def test_published_num_reviews_uses_batched_college_count_and_is_k_gated(monkeypatch):
+    monkeypatch.setattr(
+        college_model.CollegeModel,
+        "get_college_by_slug",
+        lambda self, slug: {"slug": slug, "num_reviews": 9},
+    )
+    assert ReviewService.get_published_num_reviews("uw") == 0
+
     monkeypatch.setattr(
         college_model.CollegeModel,
         "get_college_by_slug",
         lambda self, slug: {"slug": slug, "num_reviews": 10},
     )
     assert ReviewService.get_published_num_reviews("uw") == 10
+
+
+def test_refresh_college_scores_uses_consistent_snapshot_and_consumed_pending(
+    monkeypatch,
+):
+    captured = {}
+
+    def fake_get_ratings_rows(self, slug, created_before=None):
+        captured["created_before"] = created_before
+        return [
+            {
+                "accessibility_rating": 4,
+                "safety_rating": 5,
+                "inclusivity_rating": 4,
+            }
+            for _ in range(10)
+        ]
+
+    def fake_apply_score_refresh(self, slug, data, consumed_pending):
+        captured["slug"] = slug
+        captured["data"] = data
+        captured["consumed_pending"] = consumed_pending
+        return {"slug": slug, "pending_review_updates": 0}
+
+    monkeypatch.setattr(
+        review_model.ReviewModel, "get_ratings_rows", fake_get_ratings_rows
+    )
+    monkeypatch.setattr(
+        college_model.CollegeModel, "apply_score_refresh", fake_apply_score_refresh
+    )
+
+    ReviewService.refresh_college_scores("uw", consumed_pending=5)
+
+    assert captured["slug"] == "uw"
+    assert captured["consumed_pending"] == 5
+    assert captured["created_before"] is not None
+    # Exact same snapshot timestamp is used for querying reviews and saved as last_aggregated_at
+    assert captured["data"]["last_aggregated_at"] == captured["created_before"]
+    assert captured["data"]["num_reviews"] == 10
+    assert captured["data"]["a11y_overall"] == 4.0
+
+
+def test_list_valued_identity_text_requires_moderation(monkeypatch):
+    cutoff = "2026-04-15T12:00:00+00:00"
+    monkeypatch.setattr(
+        college_model.CollegeModel,
+        "get_college_by_slug",
+        lambda self, slug: {
+            "slug": slug,
+            "num_reviews": 15,
+            "last_aggregated_at": cutoff,
+        },
+    )
+    monkeypatch.setattr(
+        review_model.ReviewModel,
+        "get_role_counts",
+        lambda self, slug, published_before=None: {},
+    )
+    monkeypatch.setattr(
+        review_model.ReviewModel,
+        "get_reviews_by_college",
+        lambda self, criteria, published_before=None: [
+            {
+                "id": "11111111-1111-1111-1111-111111111111",
+                "college_slug": "uw-seattle",
+                "created_at": "2026-04-15T10:00:00+00:00",
+                "disability_visibility": "public",
+                "other_identities_visibility": "public",
+                "disability_identity": ["Unmoderated list detail"],
+                "lgbtq_identity": ["Unmoderated lgbtq list"],
+                "race_ethnicity_text": ["Unmoderated race list"],
+                "show_identity_text": False,
+            },
+            {
+                "id": "22222222-2222-2222-2222-222222222222",
+                "college_slug": "uw-seattle",
+                "created_at": "2026-04-15T10:00:00+00:00",
+                "disability_visibility": "public",
+                "other_identities_visibility": "public",
+                "disability_identity": ["Approved detail"],
+                "show_identity_text": True,
+            },
+        ],
+    )
+
+    res = ReviewService.get_reviews_by_college(ReviewRequest(college_slug="uw-seattle"))
+    assert res[0]["reviewer_context"] is None
+    assert res[1]["reviewer_context"]["disability_identity"] == "Approved detail"
 
 
 def test_sanitize_visibility_and_share_identities():

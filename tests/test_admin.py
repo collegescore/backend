@@ -139,14 +139,22 @@ def test_records_why_answers_are_hidden(sign_in, monkeypatch):
 
 
 def test_scores_are_cleared_when_every_review_is_rejected(monkeypatch):
-    def no_rows(self, slug):
+    def no_rows(self, slug, created_before=None):
         raise ValueError("No ratings found for this college")
 
     saved = {}
-    monkeypatch.setattr(ReviewModel, "get_ratings_rows", no_rows)
-    monkeypatch.setattr(ReviewModel, "get_num_reviews", lambda self, slug: 0)
     monkeypatch.setattr(
-        CollegeModel, "update_college", lambda self, slug, data: saved.update(data)
+        CollegeModel,
+        "get_college_by_slug",
+        lambda self, slug: {"slug": slug, "pending_review_updates": 2},
+    )
+    monkeypatch.setattr(ReviewModel, "get_ratings_rows", no_rows)
+    monkeypatch.setattr(
+        CollegeModel,
+        "apply_score_refresh",
+        lambda self, slug, data, consumed_pending: saved.update(
+            {**data, "consumed_pending": consumed_pending}
+        ),
     )
     ReviewService.refresh_college_scores("example")
     assert saved["num_reviews"] == 0
@@ -155,5 +163,5 @@ def test_scores_are_cleared_when_every_review_is_rejected(monkeypatch):
     assert saved["a11y_overall"] is None
     assert saved["category_rating_averages"] is None
     assert saved["identity_summary"] is None
-    assert saved["pending_review_updates"] == 0
+    assert saved["consumed_pending"] == 2
     assert isinstance(saved["last_aggregated_at"], str)

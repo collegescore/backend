@@ -287,7 +287,9 @@ class ReviewService:
         if pending >= get_aggregate_batch_size() or ReviewService._is_refresh_overdue(
             counter_row.get("last_aggregated_at"), now
         ):
-            ReviewService.refresh_college_scores(college_slug)
+            ReviewService.refresh_college_scores(
+                college_slug, consumed_pending=pending
+            )
             return True
 
         return False
@@ -303,19 +305,37 @@ class ReviewService:
         for row in due:
             slug = row.get("slug")
             if slug:
-                ReviewService.refresh_college_scores(slug)
+                pending = int(row.get("pending_review_updates") or 0)
+                ReviewService.refresh_college_scores(slug, consumed_pending=pending)
                 refreshed.append(slug)
         return refreshed
 
     @staticmethod
-    def refresh_college_scores(college_slug: str) -> None:
-        """Work out a college's averages and identity totals again, respecting k-thresholds and excluding rejected/withdrawn reviews."""
+    def refresh_college_scores(
+        college_slug: str, consumed_pending: Optional[int] = None
+    ) -> None:
+        """Work out a college's averages and identity totals again, respecting k-thresholds and excluding rejected/withdrawn reviews.
+
+        Reads consumed_pending BEFORE capturing snapshot_at and queries reviews with
+        created_at <= snapshot_at so concurrent submissions are neither dropped from
+        pending_review_updates nor published ahead of their aggregate snapshot.
+        """
+        if consumed_pending is None:
+            try:
+                college_row = CollegeModel().get_college_by_slug(college_slug)
+                consumed_pending = int(college_row.get("pending_review_updates") or 0)
+            except ValueError:
+                consumed_pending = 0
+
+        snapshot_at = datetime.now(timezone.utc).isoformat()
         try:
-            ratings_rows = ReviewModel().get_ratings_rows(college_slug)
+            ratings_rows = ReviewModel().get_ratings_rows(
+                college_slug, created_before=snapshot_at
+            )
         except ValueError:
             ratings_rows = []  # Every review was rejected or withdrawn
 
-        num_reviews = ReviewService.get_num_reviews(college_slug)
+        num_reviews = len(ratings_rows)
         min_scores = get_min_reviews_for_scores()
         min_cat = get_min_reviews_for_category()
         min_id_group = get_min_reviews_for_identity_group()
@@ -349,21 +369,25 @@ class ReviewService:
             "num_reviews": num_reviews,
             "category_rating_averages": cat_avgs,
             "identity_summary": identity_summary,
-            "pending_review_updates": 0,
-            "last_aggregated_at": datetime.now(timezone.utc).isoformat(),
+            "last_aggregated_at": snapshot_at,
         }
-        CollegeModel().update_college(college_slug, college_update)
+        CollegeModel().apply_score_refresh(
+            college_slug, college_update, consumed_pending=consumed_pending
+        )
 
     @staticmethod
     def get_published_num_reviews(college_slug: str) -> int:
-        """Return the last batched/published review count for a college (never a live unbatched count)."""
+        """Return the last batched/published review count for a college, k-gated below the privacy threshold."""
         try:
             college = CollegeModel().get_college_by_slug(college_slug)
         except ValueError:
             return 0
         if not college:
             return 0
-        return int(college.get("num_reviews") or 0)
+        count = int(college.get("num_reviews") or 0)
+        if count < get_min_reviews_for_scores():
+            return 0
+        return count
 
     @staticmethod
     def get_reviews_by_college(criteria: ReviewRequest):
@@ -445,10 +469,12 @@ class ReviewService:
             show_identity_text = bool(review.get("show_identity_text"))
 
             def _moderated_identity_str(val: Any) -> Optional[str]:
+                if not show_identity_text:
+                    return None
                 if isinstance(val, list):
                     joined = ", ".join(str(v) for v in val if v)
                     return joined or None
-                if isinstance(val, str) and val.strip() and show_identity_text:
+                if isinstance(val, str) and val.strip():
                     return val.strip()
                 return None
 
