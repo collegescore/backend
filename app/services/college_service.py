@@ -108,6 +108,26 @@ class CollegeService:
             except ValueError:
                 pass
         formatted["sources"] = CollegeService._get_sources(slug)
+        parent_slug = formatted.get("parent_slug")
+        if parent_slug:
+            try:
+                parents = CollegeModel().get_colleges_by_slugs([parent_slug])
+                if parents:
+                    p = parents[0]
+                    formatted["parent_college"] = {
+                        "slug": p["slug"],
+                        "name": p.get("name"),
+                        "city": p.get("city"),
+                        "state": p.get("state"),
+                    }
+            except Exception:
+                logger.exception("Could not load parent college for %s", slug)
+        try:
+            children = CollegeModel().get_child_colleges(slug)
+            if children:
+                formatted["child_colleges"] = children
+        except Exception:
+            logger.exception("Could not load child colleges for %s", slug)
         return formatted
 
     @staticmethod

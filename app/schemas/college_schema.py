@@ -23,7 +23,24 @@ class CollegeShortResponse(BaseModel):
 class FilterCollegesRequest(BaseModel):
     sort_by: str = "a11y_high_low"
     state: Optional[str] = None
+    has_detailed_info: Optional[bool] = None
+    school_type: Optional[str] = None
+    school_ownership: Optional[str] = None
+    campus_size: Optional[str] = None
     has_disability_cultural_center: Optional[bool] = None
+    has_deaf_culture_center: Optional[bool] = None
+    has_asl_program: Optional[bool] = None
+    has_disability_studies_program: Optional[bool] = None
+    has_deaf_studies_program: Optional[bool] = None
+    has_braille_courses: Optional[bool] = None
+    has_autism_program: Optional[bool] = None
+    has_deaf_hoh_program: Optional[bool] = None
+    has_intellectual_disability_program: Optional[bool] = None
+    has_ld_adhd_program: Optional[bool] = None
+    has_disability_coaching: Optional[bool] = None
+    has_disability_tutoring: Optional[bool] = None
+    has_disability_testing: Optional[bool] = None
+    min_a11y: float = 0.0
     min_safety: float = 0.0
     min_inclusivity: float = 0.0
     limit: int = 12

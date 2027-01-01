@@ -102,6 +102,7 @@ class CedarCollege:
     city: str = ""
     state: str = ""
     website: str = ""
+    address: str = ""
     has_details: bool = False
     accessibility_info: Dict[str, Any] = field(default_factory=dict)
 
@@ -172,6 +173,18 @@ def _access_notes(tables: Dict[str, List[Tuple[str, str]]]) -> str:
 def _accessibility_info(node: Node) -> Dict[str, Any]:
     tables = _tables(node)
     courses = " ".join(_items(node, "courses-or-degree-programs")).lower()
+    raw_programs = [
+        item
+        for item in _items(node, "disability-related-program")
+        if not item.lower().startswith("no additional specialized programs")
+    ]
+    programs_text = " ".join(raw_programs).lower()
+    raw_services = [
+        item
+        for item in _items(node, "disability-related-service")
+        if not item.lower().startswith("no ")
+    ]
+    services_text = " ".join(raw_services).lower()
     info = {
         "dso_phone": _value(node, "disability-office-phone"),
         "dso_email": _value(node, "disability-office-email-ad"),
@@ -179,14 +192,36 @@ def _accessibility_info(node: Node) -> Dict[str, Any]:
         "accommodations_provided": _accommodations(tables),
         "campus_accessibility_notes": _access_notes(tables),
         "counseling_services": "; ".join(_items(node, "types-of-counseling-and-p")),
+        "specialized_programs": raw_programs,
+        "disability_services": raw_services,
         "has_asl_program": "american sign language" in courses,
         "has_disability_studies_program": "disability studies" in courses,
+        "has_deaf_studies_program": "deaf studies" in courses,
+        "has_braille_courses": "braille" in courses,
+        "has_autism_program": "autism" in programs_text,
+        "has_deaf_hoh_program": "deaf" in programs_text,
+        "has_intellectual_disability_program": "intellectual disabilit"
+        in programs_text,
+        "has_ld_adhd_program": "learning disabilit" in programs_text
+        or "adhd" in programs_text,
+        "has_disability_coaching": "coaching" in services_text,
+        "has_disability_tutoring": "tutoring" in services_text,
+        "has_disability_testing": "testing to provide documentation" in services_text,
     }
     return {key: value for key, value in info.items() if value}
 
 
 def _clean_url(url: str) -> str:
     return re.sub(r"[?#].*$", "", url).replace("/index.php/", "/", 1)
+
+
+def _format_address(
+    line1: str, line2: str, city: str, state: str, zip_code: str
+) -> str:
+    street = ", ".join(p for p in (line1, line2) if p)
+    locality = ", ".join(p for p in (city, state) if p)
+    tail = " ".join(p for p in (locality, zip_code) if p)
+    return ", ".join(p for p in (street, tail) if p)
 
 
 def parse_page(html: str) -> List[CedarCollege]:
@@ -209,14 +244,24 @@ def parse_page(html: str) -> List[CedarCollege]:
         if "/institution/" not in url or not name:
             continue
         state = _value(record, "college-university-state")
+        city = _value(record, "col-u-city")
+        state_code = _STATES.get(state, state)
+        address = _format_address(
+            _value(record, "col-u-address-line-1"),
+            _value(record, "col-u-address-line-2"),
+            city,
+            state_code,
+            _value(record, "col-u-zip-code"),
+        )
         info = _accessibility_info(record)
         colleges.append(
             CedarCollege(
                 url=_clean_url(url),
                 name=name,
-                city=_value(record, "col-u-city"),
-                state=_STATES.get(state, state),
+                city=city,
+                state=state_code,
                 website=_link(record, "university-link"),
+                address=address,
                 has_details="accommodations_provided" in info,
                 accessibility_info=info,
             )

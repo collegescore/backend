@@ -245,3 +245,81 @@ def test_a_college_still_loads_without_its_sources(monkeypatch):
 
     monkeypatch.setattr(college_model.CollegeModel, "get_college_sources", fail)
     assert CollegeService._get_sources("a") == {}
+
+
+def test_apply_base_filters_supports_institutional_cedar_and_min_a11y():
+    calls = []
+
+    class FakeNot:
+        def __init__(self, parent):
+            self.parent = parent
+
+        def is_(self, col, val):
+            calls.append(("not.is_", col, val))
+            return self.parent
+
+    class FakeQuery:
+        @property
+        def not_(self):
+            return FakeNot(self)
+
+        def eq(self, col, val):
+            calls.append(("eq", col, val))
+            return self
+
+        def gte(self, col, val):
+            calls.append(("gte", col, val))
+            return self
+
+        def lt(self, col, val):
+            calls.append(("lt", col, val))
+            return self
+
+        def or_(self, expr):
+            calls.append(("or_", expr))
+            return self
+
+    criteria = FilterCollegesRequest(
+        state="WA",
+        has_detailed_info=True,
+        school_type="4-year",
+        school_ownership="Public",
+        campus_size="medium",
+        has_disability_cultural_center=True,
+        has_deaf_culture_center=True,
+        has_asl_program=True,
+        has_disability_studies_program=True,
+        has_deaf_studies_program=True,
+        has_braille_courses=True,
+        has_autism_program=True,
+        has_disability_coaching=True,
+        min_a11y=3.5,
+        min_safety=4.0,
+        min_inclusivity=3.0,
+    )
+    college_model.CollegeModel._apply_base_filters(FakeQuery(), criteria)
+
+    assert ("eq", "state", "WA") in calls
+    assert ("not.is_", "accessibility_info", "null") in calls
+    assert ("eq", "university_summary->>school_type", "4-year") in calls
+    assert ("eq", "university_summary->>school_ownership", "Public") in calls
+    assert ("gte", "university_summary->total_enrollment", 5000) in calls
+    assert ("lt", "university_summary->total_enrollment", 15000) in calls
+    assert (
+        "or_",
+        "dcc.eq.true,accessibility_info->>has_disability_cultural_center.eq.true",
+    ) in calls
+    assert ("eq", "accessibility_info->>has_deaf_culture_center", "true") in calls
+    assert ("eq", "accessibility_info->>has_asl_program", "true") in calls
+    assert (
+        "eq",
+        "accessibility_info->>has_disability_studies_program",
+        "true",
+    ) in calls
+    assert ("eq", "accessibility_info->>has_deaf_studies_program", "true") in calls
+    assert ("eq", "accessibility_info->>has_braille_courses", "true") in calls
+    assert ("eq", "accessibility_info->>has_autism_program", "true") in calls
+    assert ("eq", "accessibility_info->>has_disability_coaching", "true") in calls
+    assert ("gte", "a11y_overall", 3.5) in calls
+    assert ("gte", "safety_overall", 4.0) in calls
+    assert ("gte", "inclusivity_overall", 3.0) in calls

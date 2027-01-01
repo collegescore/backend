@@ -459,6 +459,7 @@ def test_get_num_colleges_applies_filters_and_returns_count(monkeypatch):
         def __init__(self):
             self.eq_calls = []
             self.gte_calls = []
+            self.or_calls = []
 
         def select(self, *_args, **_kwargs):
             return self
@@ -469,6 +470,10 @@ def test_get_num_colleges_applies_filters_and_returns_count(monkeypatch):
 
         def gte(self, key, value):
             self.gte_calls.append((key, value))
+            return self
+
+        def or_(self, expr):
+            self.or_calls.append(expr)
             return self
 
         def execute(self):
@@ -495,7 +500,10 @@ def test_get_num_colleges_applies_filters_and_returns_count(monkeypatch):
 
     assert count == 2
     assert ("state", "CA") in fake_supabase.query.eq_calls
-    assert ("dcc", True) in fake_supabase.query.eq_calls
+    assert (
+        "dcc.eq.true,accessibility_info->>has_disability_cultural_center.eq.true"
+        in fake_supabase.query.or_calls
+    )
     assert ("safety_overall", 3.5) in fake_supabase.query.gte_calls
     assert ("inclusivity_overall", 2.5) in fake_supabase.query.gte_calls
 

@@ -8,13 +8,56 @@ from app.schemas.college_schema import FilterCollegesRequest
 class CollegeModel:
     """Database operations for colleges"""
 
+    CAMPUS_SIZE_RANGES = {
+        "very_small": (None, 1500),
+        "small": (1500, 5000),
+        "medium": (5000, 15000),
+        "large": (15000, 25000),
+        "very_large": (25000, None),
+    }
+
     @staticmethod
     def _apply_base_filters(q, criteria: FilterCollegesRequest):
         """Apply base filters to the query based on the given criteria."""
         if criteria.state:
             q = q.eq("state", criteria.state)
+        if criteria.has_detailed_info is True:
+            q = q.not_.is_("accessibility_info", "null")
+        if criteria.school_type:
+            q = q.eq("university_summary->>school_type", criteria.school_type)
+        if criteria.school_ownership:
+            q = q.eq("university_summary->>school_ownership", criteria.school_ownership)
+        if (
+            criteria.campus_size
+            and criteria.campus_size in CollegeModel.CAMPUS_SIZE_RANGES
+        ):
+            low, high = CollegeModel.CAMPUS_SIZE_RANGES[criteria.campus_size]
+            if low is not None:
+                q = q.gte("university_summary->total_enrollment", low)
+            if high is not None:
+                q = q.lt("university_summary->total_enrollment", high)
         if criteria.has_disability_cultural_center is True:
-            q = q.eq("dcc", True)
+            q = q.or_(
+                "dcc.eq.true,accessibility_info->>has_disability_cultural_center.eq.true"
+            )
+        for info_flag in (
+            "has_deaf_culture_center",
+            "has_asl_program",
+            "has_disability_studies_program",
+            "has_deaf_studies_program",
+            "has_braille_courses",
+            "has_autism_program",
+            "has_deaf_hoh_program",
+            "has_intellectual_disability_program",
+            "has_ld_adhd_program",
+            "has_disability_coaching",
+            "has_disability_tutoring",
+            "has_disability_testing",
+        ):
+            if getattr(criteria, info_flag, None) is True:
+                q = q.eq(f"accessibility_info->>{info_flag}", "true")
+        if criteria.min_a11y > 0:
+            q = q.gte("a11y_overall", criteria.min_a11y)
         if criteria.min_safety > 0:
             q = q.gte("safety_overall", criteria.min_safety)
         if criteria.min_inclusivity > 0:
@@ -126,6 +169,18 @@ class CollegeModel:
             supabase.table(get_table_name("colleges"))
             .select("*")
             .in_("slug", slugs)
+            .execute()
+        )
+        return response.data or []
+
+    def get_child_colleges(self, parent_slug: str):
+        """Return branch campuses and department listings nested under this parent university."""
+        supabase = get_supabase()
+        response = (
+            supabase.table(get_table_name("colleges"))
+            .select("slug, name, city, state, university_type")
+            .eq("parent_slug", parent_slug)
+            .order("name", desc=False)
             .execute()
         )
         return response.data or []
