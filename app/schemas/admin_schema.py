@@ -1,4 +1,4 @@
-from typing import List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel
 
@@ -25,3 +25,28 @@ class ReviewToApprove(BaseModel):
 
 class ApprovalDecision(BaseModel):
     show: List[WrittenAnswer]
+
+
+class AccessRequest(BaseModel):
+    """Someone who asked to update a college"""
+
+    id: str
+    college_slug: str
+    email: str
+    role: str
+    note: Optional[str] = None
+    status: str
+    created_at: str
+
+
+class AccessDecision(BaseModel):
+    approve: bool
+
+
+class CollegeUpdate(BaseModel):
+    id: int
+    college_slug: str
+    created_at: str
+    data: Dict[str, Any]
+    # Only a college's latest update can be undone
+    is_latest: bool

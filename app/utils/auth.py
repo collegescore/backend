@@ -1,4 +1,6 @@
 import os
+from typing import Any, Dict
+
 import requests
 from dotenv import load_dotenv
 from fastapi import Depends, Header, HTTPException
@@ -12,7 +14,8 @@ load_dotenv()
 JWKS_URL = os.getenv("SUPABASE_DISCOVERY_URL")
 
 
-def get_current_user_id(authorization: str = Header(None)):
+def get_current_claims(authorization: str = Header(None)) -> Dict[str, Any]:
+    """What Supabase says about the signed-in person, e.g. "sub" (ID) and "email"."""
     if JWKS_URL is None:
         print("CRITICAL: SUPABASE_DISCOVERY_URL is not set")
         raise HTTPException(status_code=500, detail="Auth configuration error")
@@ -38,9 +41,13 @@ def get_current_user_id(authorization: str = Header(None)):
             ],  # Supabase uses alg ES256 for JWTs in our project settings
             audience="authenticated",
         )
-        return payload.get("sub")
+        return payload
     except Exception as e:
         raise HTTPException(status_code=401, detail=f"Auth failed: {str(e)}")
+
+
+def get_current_user_id(claims: Dict[str, Any] = Depends(get_current_claims)):
+    return claims.get("sub")
 
 
 def get_current_admin_id(user_id: str = Depends(get_current_user_id)) -> str:

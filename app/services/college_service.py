@@ -2,6 +2,7 @@ import json
 import logging
 from typing import Any, Dict
 
+from app.models.college_access_model import CollegeAccessModel
 from app.models.college_model import CollegeModel
 from app.schemas.college_schema import FilterCollegesRequest
 
@@ -56,6 +57,7 @@ class CollegeService:
         """When each source's data was last checked, and what came from CeDaR."""
         try:
             rows = CollegeModel().get_college_sources(slug)
+            update = CollegeAccessModel().get_updates(slug, limit=1)
         except Exception:
             # The page is still useful without this
             logger.exception("Could not read the data sources for %s", slug)
@@ -67,13 +69,17 @@ class CollegeService:
         }
         cedar = rows.get("cedar")
         if cedar:
-            # Details entered by people replace CeDaR's (see merge_college_sources)
+            # Newer details replace CeDaR's (see merge_college_sources)
             manual = (rows.get("manual") or {}).get("data") or {}
+            newer = {*manual, *(update[0]["data"] if update else {})}
             sources["cedar"] = {
                 "checked_at": cedar["collected_at"],
-                "fields": sorted(set(cedar["data"]) - set(manual)),
+                "fields": sorted(set(cedar["data"]) - newer),
                 "url": cedar["source_url"],
             }
+        # An update with nothing in it is an undone one
+        if update and update[0]["data"]:
+            sources["college"] = {"checked_at": update[0]["created_at"]}
         return sources
 
     @staticmethod

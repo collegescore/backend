@@ -2,6 +2,7 @@ import pytest
 from app.services.college_service import CollegeService
 from app.schemas.college_schema import FilterCollegesRequest
 from app.models import college_model
+from app.models.college_access_model import CollegeAccessModel
 
 # We define "raw" mock data as it would come from Supabase-- all columns at top level.
 # (does not have the nested 'ratings' structure yet).
@@ -202,13 +203,14 @@ CHECKED = "2019-01-01T12:00:00+00:00"
 
 
 @pytest.mark.parametrize(
-    "manual, fields",
+    "manual, update, fields",
     [
-        (None, ["dso_email", "dso_phone"]),
-        ({"data": {"dso_phone": "2"}}, ["dso_email"]),
+        (None, None, ["dso_email", "dso_phone"]),
+        ({"data": {"dso_phone": "2"}}, None, ["dso_email"]),
+        (None, {"dso_email": None}, ["dso_phone"]),
     ],
 )
-def test_sources_say_when_data_was_checked(monkeypatch, manual, fields):
+def test_sources_say_when_data_was_checked(monkeypatch, manual, update, fields):
     rows = {
         "scorecard": {"collected_at": CHECKED},
         "census": None,
@@ -221,12 +223,17 @@ def test_sources_say_when_data_was_checked(monkeypatch, manual, fields):
     }
     model = college_model.CollegeModel
     monkeypatch.setattr(model, "get_college_sources", lambda self, slug: rows)
+    updates = [{"data": update, "created_at": "2027-01-01"}] if update else []
+    monkeypatch.setattr(
+        CollegeAccessModel, "get_updates", lambda self, slug, limit: updates
+    )
     sources = CollegeService._get_sources("a")
     assert sources["scorecard"] == {"checked_at": CHECKED}
     assert "census" not in sources
-    # Details entered by people are not CeDaR's
+    # Newer details are not CeDaR's, even if the college cleared them
     assert sources["cedar"]["fields"] == fields
     assert sources["cedar"]["checked_at"] == CHECKED
+    assert ("college" in sources) == bool(update)
 
 
 def test_a_college_still_loads_without_its_sources(monkeypatch):

@@ -19,3 +19,10 @@ RETURNING user_id;
 
 One row back means it worked. No rows means they have not signed in with Google yet, or
 are already an administrator. To remove someone, delete their row from `admins`.
+
+## College updates
+
+College staff ask for access at `/colleges/<slug>/edit`, and administrators decide at
+`/admin/colleges`. Run `migrations/004_college_updates.sql` before deploying this. Each
+update is a new row in `college_updates`, and the site shows the latest. Undoing one
+adds another row, so nothing is ever erased.
