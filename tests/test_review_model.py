@@ -123,6 +123,7 @@ def test_get_reviews_by_college_pagination_range_uses_start_and_limit(monkeypatc
     assert fake_supabase.query.eq_args == {
         "college_slug": "state-university",
         "rejected": False,
+        "visibility": "public",
     }
     # page=3, limit=3 -> start=(3*3)-3=6, stop=6+3-1=8
     assert fake_supabase.query.range_args == (6, 8)
@@ -135,6 +136,7 @@ def test_get_num_reviews_filters_by_slug_and_returns_count(monkeypatch):
             self.select_args = None
             self.select_kwargs = None
             self.eq_args = {}
+            self.neq_args = {}
 
         def select(self, *args, **kwargs):
             self.select_args = args
@@ -143,6 +145,10 @@ def test_get_num_reviews_filters_by_slug_and_returns_count(monkeypatch):
 
         def eq(self, column, value):
             self.eq_args[column] = value
+            return self
+
+        def neq(self, column, value):
+            self.neq_args[column] = value
             return self
 
         def execute(self):
@@ -169,6 +175,7 @@ def test_get_num_reviews_filters_by_slug_and_returns_count(monkeypatch):
         "college_slug": "state-university",
         "rejected": False,
     }
+    assert fake_supabase.query.neq_args == {"visibility": "withdrawn"}
     assert result == 7
 
 
