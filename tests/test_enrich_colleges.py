@@ -22,8 +22,20 @@ class FakeTable:
     def __init__(self, rows):
         self.rows = rows
         self.updates = {}
+        self.sources = {}
+        self.merges = 0
 
-    def table(self, _name):
+    def table(self, name):
+        self.name = name
+        return self
+
+    def upsert(self, rows):
+        self.sources[self.name] = rows
+        return self
+
+    def rpc(self, _name, _args):
+        self.merges += 1
+        self.data = 1
         return self
 
     def select(self, *_args):
@@ -131,22 +143,22 @@ def test_update_keeps_details_that_scorecard_does_not_provide(monkeypatch):
         "university_summary": {"degrees_awarded": ["BA"], "undergrad_enrollment": 9},
         "accessibility_info": {"dso_phone": "1", "city_overview": {"transit": 2}},
     }
-    update = enrich_colleges.build_update(row, SCHOOL, CensusDemographics("k"))
-    assert update["university_summary"] == {
+    columns, data = enrich_colleges.build_update(row, SCHOOL, CensusDemographics("k"))
+    assert data["scorecard"] == {
         "degrees_awarded": ["BA"],
         "undergrad_enrollment": 9,
         "total_enrollment": 500,
     }
-    assert update["accessibility_info"] == {
-        "dso_phone": "1",
-        "city_overview": {"transit": 2, "diversity": {"white": 1}},
-    }
+    # Only Census data: the merge keeps everything else in accessibility_info
+    assert data["census"] == {"white": 1}
+    assert "accessibility_info" not in columns
     # The geocoder found no metro area, so any existing value is left alone
-    assert "cbsa_code" not in update
+    assert "cbsa_code" not in columns
 
 
 @pytest.mark.parametrize("apply", [True, False])
 def test_enrich_saves_only_matching_schools_when_applying(monkeypatch, apply):
+    monkeypatch.setenv("USE_TEST_TABLES", "true")
     rows = [
         {"slug": "good", "id": 1, "state": "WA"},
         {"slug": "other-state", "id": 1, "state": "OR"},
@@ -160,6 +172,8 @@ def test_enrich_saves_only_matching_schools_when_applying(monkeypatch, apply):
     counts = enrich_colleges.enrich(table, "test_colleges", rows, apply)
     assert counts == {"OK" if apply else "DRY": 1, "REVIEW": 1, "SKIP": 1}
     assert list(table.updates) == (["good"] if apply else [])
+    assert list(table.sources) == (["test_college_scorecard"] if apply else [])
+    assert table.merges == (1 if apply else 0)
 
 
 def test_real_table_requires_confirmation(monkeypatch):
