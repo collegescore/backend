@@ -10,6 +10,68 @@ from app.schemas.college_schema import FilterCollegesRequest
 SMALL_WORDS = {"a", "an", "and", "at", "for", "in", "of", "the"}
 
 
+# Without "https://", only these make a search a web address
+WEBSITE_ENDINGS = {"com", "edu", "gov", "info", "net", "org", "us"}
+
+STATES = {
+    "alabama": "AL",
+    "alaska": "AK",
+    "arizona": "AZ",
+    "arkansas": "AR",
+    "california": "CA",
+    "colorado": "CO",
+    "connecticut": "CT",
+    "delaware": "DE",
+    "district of columbia": "DC",
+    "florida": "FL",
+    "georgia": "GA",
+    "hawaii": "HI",
+    "idaho": "ID",
+    "illinois": "IL",
+    "indiana": "IN",
+    "iowa": "IA",
+    "kansas": "KS",
+    "kentucky": "KY",
+    "louisiana": "LA",
+    "maine": "ME",
+    "maryland": "MD",
+    "massachusetts": "MA",
+    "michigan": "MI",
+    "minnesota": "MN",
+    "mississippi": "MS",
+    "missouri": "MO",
+    "montana": "MT",
+    "nebraska": "NE",
+    "nevada": "NV",
+    "new hampshire": "NH",
+    "new jersey": "NJ",
+    "new mexico": "NM",
+    "new york": "NY",
+    "north carolina": "NC",
+    "north dakota": "ND",
+    "ohio": "OH",
+    "oklahoma": "OK",
+    "oregon": "OR",
+    "pennsylvania": "PA",
+    "rhode island": "RI",
+    "south carolina": "SC",
+    "south dakota": "SD",
+    "tennessee": "TN",
+    "texas": "TX",
+    "utah": "UT",
+    "vermont": "VT",
+    "virginia": "VA",
+    "washington": "WA",
+    "west virginia": "WV",
+    "wisconsin": "WI",
+    "wyoming": "WY",
+    "american samoa": "AS",
+    "guam": "GU",
+    "northern mariana islands": "MP",
+    "puerto rico": "PR",
+    "virgin islands": "VI",
+}
+
 SIZE = "university_summary->total_enrollment"
 
 
@@ -19,35 +81,102 @@ def search_words(text: str) -> list[str]:
     return re.findall(r"[^\W_]+", text[:200].lower())
 
 
-def match_words(query: Any, words: list[str]) -> Any:
-    """Keeps colleges with every word in the name, city or state, in any order, so
-    that "washington seattle" finds University of Washington-Seattle Campus"""
+def search_website(text: str) -> str:
+    """The site in a web address such as "https://www.miamioh.edu/apply", here
+    "miamioh.edu". Empty if the search isn't a web address."""
+    found = re.match(
+        r"(https?://)?(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)(?:[/?#:]\S*)?$",
+        text.strip().lower(),
+    )
+    if not found:
+        return ""
+    scheme, site = found.groups()
+    return site if scheme or site.rsplit(".", 1)[1] in WEBSITE_ENDINGS else ""
+
+
+def split_state(words: list[str]) -> tuple[list[str], list[str]]:
+    """Splits "miami", "ohio" into the name and the state. Only a state at the end
+    counts, and not in names such as "university of virginia"."""
+    for size in (3, 2, 1):
+        name, state = words[:-size], words[-size:]
+        if " ".join(state) in STATES:
+            if set(name) - SMALL_WORDS and name[-1] != "of":
+                return name, state
+            break  # Don't go on to find "virginia" in "west virginia"
+    return words, []
+
+
+def match_search(query: Any, text: str) -> Any:
+    """Keeps the colleges that match a search, which is a web address, or words.
+    Every word has to be in the name, city or state, in any order, so that
+    "washington seattle" finds University of Washington-Seattle Campus. Only
+    letters, numbers, dots and hyphens from the search reach the filter."""
+    site = search_website(text)
+    if site:
+        # A college's pages can be on another part of its site
+        parts = site.split(".")
+        if parts[-1] in ("com", "edu", "net", "org"):
+            site = ".".join(parts[-2:])
+        return query.or_(
+            ",".join(f'inst_url.ilike."{start}{site}%"' for start in ("", "%/", "%."))
+        )
+
+    words, state = split_state(search_words(text))
+    if not words:
+        # A search with no letters or numbers, such as "%", matches nothing
+        return query.eq("slug", "")
     for word in ([w for w in words if w not in SMALL_WORDS] or words)[:8]:
+        if len(word) == 2:
+            # Short ones, such as "oh" or "uw", are in the middle of many words
+            query = query.or_(
+                f'name.ilike."{word}%",name.ilike."% {word}%",'
+                f'name.ilike."%-{word}%",city.ilike."{word}%",'
+                f"state.eq.{word.upper()}"
+            )
+            continue
         # "johns" also finds "John's"
         if len(word) > 3 and word.endswith("s"):
             word = word[:-1]
         query = query.or_(
             f"name.ilike.%{word}%,city.ilike.%{word}%,state.ilike.%{word}%"
         )
+    if state:
+        # "_" matches a space or a hyphen
+        place = "_".join(state)
+        query = query.or_(
+            f"name.ilike.%{place}%,city.ilike.%{place}%,"
+            f"state.eq.{STATES[' '.join(state)]}"
+        )
     return query
 
 
-def search_rank(college: Dict[str, Any], words: list[str]) -> tuple:
-    """Sorts an exact name first, then places with the whole search in order, then
-    places with its words. Within each, the biggest colleges come first, because
-    that is usually the one meant: "madison" is the University of Wisconsin-Madison"""
+def search_rank(college: Dict[str, Any], text: str) -> tuple:
+    """Sorts an exact name or website first, then places with the whole search in
+    order, then a name and state, then places with its words. Within each, the
+    biggest colleges come first, because that is usually the one meant: "madison"
+    is the University of Wisconsin-Madison"""
+    bigger_first = (-(college.get("size") or 0), college.get("name") or "")
+    site = search_website(text)
+    if site:
+        is_same = search_website(college.get("inst_url") or "") == site
+        return (0 if is_same else 1, *bigger_first)
+
+    words = search_words(text)
     phrase = " ".join(words)
+    name_phrase = " ".join(split_state(words)[0])
     name, city, state = (
         " ".join(search_words(college.get(field) or ""))
         for field in ("name", "city", "state")
     )
     if name == phrase:
         place = 0
-    elif any(f" {phrase}" in f" {text}" for text in (name, city, state)):
+    elif any(f" {phrase}" in f" {field}" for field in (name, city, state)):
         place = 1
-    else:
+    elif f" {name_phrase}" in f" {name}":
         place = 2
-    return (place, -(college.get("size") or 0), college.get("name") or "")
+    else:
+        place = 3
+    return (place, *bigger_first)
 
 
 class CollegeModel:
@@ -65,9 +194,7 @@ class CollegeModel:
     def _apply_base_filters(q, criteria: FilterCollegesRequest):
         """Apply base filters to the query based on the given criteria."""
         if criteria.q and criteria.q.strip():
-            words = search_words(criteria.q)
-            # A search with no letters or numbers, such as "%", matches nothing
-            q = match_words(q, words) if words else q.eq("slug", "")
+            q = match_search(q, criteria.q)
         if criteria.state:
             q = q.eq("state", criteria.state)
         if criteria.has_detailed_info is True:
@@ -243,16 +370,15 @@ class CollegeModel:
 
     def search_colleges(self, query: str, limit: int = 10):
         supabase = get_supabase()
-        words = search_words(query)
-        if not words:
+        if not search_words(query):
             return []
         search = supabase.table(get_table_name("colleges")).select(
-            f"slug, name, city, state, size:{SIZE}"
+            f"slug, name, city, state, inst_url, size:{SIZE}"
         )
-        search = match_words(search, words)
+        search = match_search(search, query)
         search = search.order(SIZE, desc=True, nullsfirst=False).limit(1000)
         found: list[Any] = search.execute().data or []
-        found.sort(key=lambda college: search_rank(college, words))
+        found.sort(key=lambda college: search_rank(college, query))
         slugs = [college["slug"] for college in found[:limit]]
         by_slug = {c["slug"]: c for c in self.get_colleges_by_slugs(slugs)}
         return [by_slug[slug] for slug in slugs if slug in by_slug]

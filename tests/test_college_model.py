@@ -584,3 +584,36 @@ def test_search_puts_the_biggest_college_first():
         assert model.get_num_colleges(FilterCollegesRequest(q="zzquorn big")) == 1
     finally:
         supabase.table(table).delete().in_("slug", slugs).execute()
+
+
+def test_search_by_website_or_name_and_state():
+    supabase = get_supabase()
+    table = get_table_name("colleges")
+    model = CollegeModel()
+    rows = [
+        ("site-ohio", "Zzquorn University-Oxford", "OH", "zzquorn.edu/"),
+        ("site-branch", "Zzquorn Branch", "NY", "https://www.zzquorn.edu/branch"),
+        ("site-other", "Zzquorn Other", "FL", "www.notzzquorn.edu"),
+    ]
+    slugs = [row[0] for row in rows]
+    supabase.table(table).delete().in_("slug", slugs).execute()
+    supabase.table(table).insert(
+        [
+            {"slug": s, "name": n, "city": "Test City", "state": st, "inst_url": url}
+            for s, n, st, url in rows
+        ]
+    ).execute()
+
+    try:
+        for text, expected in {
+            "https://zzquorn.edu/": {"site-ohio", "site-branch"},
+            "zzquorn ohio": {"site-ohio"},
+            "zzquorn oh": {"site-ohio"},
+            "zzquorn new york": {"site-branch"},
+        }.items():
+            found = model.search_colleges(text)
+            assert {college["slug"] for college in found} == expected, text
+            criteria = FilterCollegesRequest(q=text)
+            assert model.get_num_colleges(criteria) == len(expected), text
+    finally:
+        supabase.table(table).delete().in_("slug", slugs).execute()
