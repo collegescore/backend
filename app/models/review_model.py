@@ -47,10 +47,10 @@ class ReviewModel:
             raise ValueError("No reviews found for this college")
         return response.data
 
-    def get_ratings_rows(self, college_slug: str):
+    def get_ratings_rows(self, college_slug: str, created_before: Optional[str] = None):
         """Get raw rating and opt-in identity rows for a specific college (public + aggregates_only, excluding rejected/withdrawn)"""
         supabase = get_supabase()
-        response = (
+        query = (
             supabase.table(get_table_name("reviews"))
             .select(
                 "campus_safety,"
@@ -79,8 +79,10 @@ class ReviewModel:
             .eq("college_slug", college_slug)
             .eq("rejected", False)
             .neq("visibility", "withdrawn")
-            .execute()
         )
+        if created_before:
+            query = query.lte("created_at", created_before)
+        response = query.execute()
         if not response.data:
             raise ValueError("No ratings found for this college")
         return response.data

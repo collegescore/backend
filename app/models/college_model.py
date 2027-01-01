@@ -221,3 +221,31 @@ class CollegeModel:
             raise ValueError("College not found")
         row = response.data[0] if isinstance(response.data, list) else response.data
         return row
+
+    def apply_score_refresh(
+        self, slug: str, data: Dict[str, Any], consumed_pending: int
+    ) -> Dict[str, Any]:
+        """Atomically write refreshed college aggregates and subtract consumed_pending from pending_review_updates."""
+        response = (
+            get_supabase()
+            .rpc(
+                "apply_college_score_refresh",
+                {
+                    "use_test_tables": using_test_tables(),
+                    "target_slug": slug,
+                    "p_safety_overall": data.get("safety_overall"),
+                    "p_inclusivity_overall": data.get("inclusivity_overall"),
+                    "p_a11y_overall": data.get("a11y_overall"),
+                    "p_num_reviews": data.get("num_reviews", 0),
+                    "p_category_rating_averages": data.get("category_rating_averages"),
+                    "p_identity_summary": data.get("identity_summary"),
+                    "p_snapshot_at": data.get("last_aggregated_at"),
+                    "p_consumed_pending": max(int(consumed_pending or 0), 0),
+                },
+            )
+            .execute()
+        )
+        if not response.data:
+            raise ValueError("Failed to update college")
+        row = response.data[0] if isinstance(response.data, list) else response.data
+        return row
