@@ -103,7 +103,6 @@ class CedarCollege:
     state: str = ""
     website: str = ""
     has_details: bool = False
-    collected_at: str = ""
     accessibility_info: Dict[str, Any] = field(default_factory=dict)
 
 
