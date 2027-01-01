@@ -158,6 +158,33 @@ class CollegeModel:
         )
         return response.data[0] if response.data else {}
 
+    def get_air_quality_source(self, slug: str) -> Dict:
+        """Air quality source metadata for a college, if migration 013 has been run."""
+        column = f"air_quality:{get_table_name('college_air_quality')}(collected_at,source_url)"
+        response = (
+            get_supabase()
+            .table(get_table_name("colleges"))
+            .select(column)
+            .eq("slug", slug)
+            .execute()
+        )
+        return response.data[0] if response.data else {}
+
+    def get_community_sources(self, slug: str) -> Dict:
+        """DCC, DREAM, SDS, and NFB legal sources for a college (migration 014)."""
+        columns = ",".join(
+            f"{name}:{get_table_name(f'college_{name}')}(collected_at,data,source_url)"
+            for name in ("dcc", "dream", "sds", "nfb_cases")
+        )
+        response = (
+            get_supabase()
+            .table(get_table_name("colleges"))
+            .select(columns)
+            .eq("slug", slug)
+            .execute()
+        )
+        return response.data[0] if response.data else {}
+
     def update_college(self, slug: str, data: Dict):
         """Update a college's information"""
         supabase = get_supabase()
