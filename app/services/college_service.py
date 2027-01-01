@@ -79,7 +79,7 @@ class CollegeService:
             }
         # An update with nothing in it is an undone one
         if update and update[0]["data"]:
-            sources["college"] = {"checked_at": update[0]["created_at"]}
+            sources["college"] = {"checked_at": update[0]["provided_at"]}
         return sources
 
     @staticmethod

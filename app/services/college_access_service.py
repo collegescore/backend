@@ -54,8 +54,12 @@ class CollegeAccessService:
     @staticmethod
     def list_updates() -> List[Dict[str, Any]]:
         seen = set()
-        updates = CollegeAccessModel().get_updates()
+        model = CollegeAccessModel()
+        updates = model.get_updates()
+        people = sorted({u["updated_by"] for u in updates if u["updated_by"]})
+        emails = model.get_emails(people) if people else {}
         for update in updates:
+            update["updated_by"] = emails.get(update["updated_by"])
             update["is_latest"] = update["college_slug"] not in seen
             seen.add(update["college_slug"])
         return updates
@@ -65,9 +69,12 @@ class CollegeAccessService:
         """Repeat the college's previous update, in a new row"""
         model = CollegeAccessModel()
         slug = model.get_update_slug(update_id)
-        recent = model.get_updates(slug, limit=2) if slug else []
-        if not slug or recent[0]["id"] != update_id:
+        if not slug:
+            raise LookupError("Update not found")
+        recent = model.get_updates(slug, limit=2)
+        if recent[0]["id"] != update_id:
             raise ValueError("Only a college's latest update can be undone")
         # With no previous update, the site shows our other sources again
-        previous = recent[1]["data"] if len(recent) > 1 else {}
-        model.add_update(slug, previous, admin_id)
+        previous = recent[1] if len(recent) > 1 else {"data": {}}
+        extra = {k: previous[k] for k in ("provided_at",) if k in previous}
+        model.add_update(slug, previous["data"], admin_id, undoes=update_id, **extra)

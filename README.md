@@ -3,7 +3,11 @@
 ## Administrators
 
 Administrators approve written answers at `/admin` on the website. Run
-`migrations/003_admins_and_review_approval.sql` once first.
+`migrations/003_admins_and_review_approval.sql` and
+`migrations/005_reject_reviews_and_update_history.sql` once first.
+
+Publishing none of a review's answers rejects the whole review. It is kept in the
+database with the reason, but is not shown, and its ratings do not count.
 
 To add someone, ask them to sign in to the website **with Google**, so that the address
 is proven to be theirs. Then run this in Supabase's SQL editor:
@@ -23,6 +27,6 @@ are already an administrator. To remove someone, delete their row from `admins`.
 ## College updates
 
 College staff ask for access at `/colleges/<slug>/edit`, and administrators decide at
-`/admin/colleges`. Run `migrations/004_college_updates.sql` before deploying this. Each
+`/admin/colleges`. Run migrations 004 and 005 before deploying this. Each
 update is a new row in `college_updates`, and the site shows the latest. Undoing one
 adds another row, so nothing is ever erased.

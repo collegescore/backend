@@ -31,7 +31,7 @@ def decide_review(
     admin_id: str = Depends(get_current_admin_id),
 ) -> None:
     try:
-        ModerationService.decide(str(review_id), list(decision.show), admin_id)
+        ModerationService.decide(str(review_id), decision, admin_id)
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
 
@@ -68,5 +68,7 @@ def undo_college_update(
 ) -> None:
     try:
         CollegeAccessService.undo(update_id, admin_id)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=409, detail=str(e))

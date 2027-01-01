@@ -57,4 +57,5 @@ class CollegeDetails(BaseModel):
     def empty_is_none(cls, value):
         if isinstance(value, str) and not value.strip():
             return None
-        return value or None
+        # Keep False, which means "no"
+        return None if value == [] else value

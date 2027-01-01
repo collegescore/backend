@@ -40,7 +40,9 @@ class CollegeAccessModel:
         self, slug: Optional[str] = None, limit: int = 100
     ) -> List[Dict[str, Any]]:
         """Updates to one college, or to all of them, newest first"""
-        query = self._updates().select("id,college_slug,data,created_at")
+        query = self._updates().select(
+            "id,college_slug,data,created_at,provided_at,updated_by,undoes"
+        )
         if slug:
             query = query.eq("college_slug", slug)
         return query.order("id", desc=True).limit(limit).execute().data
@@ -50,10 +52,18 @@ class CollegeAccessModel:
         rows = query.execute().data
         return rows[0]["college_slug"] if rows else None
 
-    def add_update(self, slug: str, data: Dict[str, Any], user_id: str) -> None:
+    def get_emails(self, user_ids: List[str]) -> Dict[str, str]:
+        """{user ID: email} for the people who asked to update a college"""
+        query = self._editors().select("user_id,email").in_("user_id", user_ids)
+        return {row["user_id"]: row["email"] for row in query.execute().data}
+
+    def add_update(
+        self, slug: str, data: Dict[str, Any], user_id: str, **extra: Any
+    ) -> None:
         """Add a new row, and show it on the site. Earlier rows are kept."""
-        row = {"college_slug": slug, "data": data, "updated_by": user_id}
+        row = {"college_slug": slug, "data": data, "updated_by": user_id, **extra}
         self._updates().insert(row).execute()
         get_supabase().rpc(
-            "merge_college_sources", {"use_test_tables": using_test_tables()}
+            "merge_college_sources",
+            {"use_test_tables": using_test_tables(), "target_slug": slug},
         ).execute()

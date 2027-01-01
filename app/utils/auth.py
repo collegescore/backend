@@ -41,9 +41,13 @@ def get_current_claims(authorization: str = Header(None)) -> Dict[str, Any]:
             ],  # Supabase uses alg ES256 for JWTs in our project settings
             audience="authenticated",
         )
-        return payload
     except Exception as e:
         raise HTTPException(status_code=401, detail=f"Auth failed: {str(e)}")
+
+    # Every route relies on the ID
+    if not payload.get("sub"):
+        raise HTTPException(status_code=401, detail="Auth failed: no user ID")
+    return payload
 
 
 def get_current_user_id(claims: Dict[str, Any] = Depends(get_current_claims)):

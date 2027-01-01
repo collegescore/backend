@@ -223,7 +223,7 @@ def test_sources_say_when_data_was_checked(monkeypatch, manual, update, fields):
     }
     model = college_model.CollegeModel
     monkeypatch.setattr(model, "get_college_sources", lambda self, slug: rows)
-    updates = [{"data": update, "created_at": "2027-01-01"}] if update else []
+    updates = [{"data": update, "provided_at": "2027-01-01"}] if update else []
     monkeypatch.setattr(
         CollegeAccessModel, "get_updates", lambda self, slug, limit: updates
     )
