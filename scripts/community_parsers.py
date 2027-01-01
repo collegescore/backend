@@ -28,7 +28,7 @@ import zipfile
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from dotenv import load_dotenv
 
@@ -1017,11 +1017,16 @@ def main() -> int:
 
         colleges = load_colleges(get_supabase(), get_table_name("colleges"))
 
-    specs = [
+    def _from_html(
+        parser_fn: Callable[[str], List[ParsedRecord]],
+    ) -> Callable[[Path], List[ParsedRecord]]:
+        return lambda path: parser_fn(path.read_text(encoding="utf-8", errors="replace"))
+
+    specs: List[Tuple[str, str, Callable[[Path], List[ParsedRecord]], List[str]]] = [
         (
             "dcc",
             "dcc_centers.csv",
-            parse_uic_dcc_html,
+            _from_html(parse_uic_dcc_html),
             [
                 "slug",
                 "name",
@@ -1035,7 +1040,7 @@ def main() -> int:
         (
             "dream",
             "dream_chapters.csv",
-            parse_dream_html,
+            _from_html(parse_dream_html),
             [
                 "slug",
                 "group_name",
@@ -1064,7 +1069,7 @@ def main() -> int:
         (
             "nfb_cases",
             "nfb_cases.csv",
-            parse_nfb_html,
+            _from_html(parse_nfb_html),
             [
                 "slug",
                 "year",
@@ -1084,11 +1089,7 @@ def main() -> int:
         src = raw_files.get(key)
         if not src:
             continue
-        parsed = (
-            fn(src)
-            if key == "sds"
-            else fn(src.read_text(encoding="utf-8", errors="replace"))
-        )
+        parsed = fn(src)
         matched = (
             match_records_to_colleges(parsed, colleges)
             if colleges
