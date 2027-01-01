@@ -10,6 +10,9 @@ from app.schemas.college_schema import FilterCollegesRequest
 SMALL_WORDS = {"a", "an", "and", "at", "for", "in", "of", "the"}
 
 
+SIZE = "university_summary->total_enrollment"
+
+
 def search_words(text: str) -> list[str]:
     """The letters and numbers in a search. Leaving everything else out also
     keeps anyone from adding their own conditions to the database filter."""
@@ -30,20 +33,21 @@ def match_words(query: Any, words: list[str]) -> Any:
 
 
 def search_rank(college: Dict[str, Any], words: list[str]) -> tuple:
-    """Sorts the closest matches first: the whole search in order, then its words"""
+    """Sorts an exact name first, then places with the whole search in order, then
+    places with its words. Within each, the biggest colleges come first, because
+    that is usually the one meant: "madison" is the University of Wisconsin-Madison"""
     phrase = " ".join(words)
-    name = " ".join(search_words(college.get("name") or ""))
-    city = " ".join(search_words(college.get("city") or ""))
-    in_name = sum(f" {word}" in f" {name}" for word in words)
-    checks = [
-        name == phrase,
-        name.startswith(phrase),
-        f" {phrase}" in f" {name}",
-        city.startswith(phrase),
-        phrase in name,
-    ]
-    place = checks.index(True) if True in checks else len(checks)
-    return (place, -in_name, college.get("name") or "")
+    name, city, state = (
+        " ".join(search_words(college.get(field) or ""))
+        for field in ("name", "city", "state")
+    )
+    if name == phrase:
+        place = 0
+    elif any(f" {phrase}" in f" {text}" for text in (name, city, state)):
+        place = 1
+    else:
+        place = 2
+    return (place, -(college.get("size") or 0), college.get("name") or "")
 
 
 class CollegeModel:
@@ -193,6 +197,9 @@ class CollegeModel:
         # Sort by accessability score
         if criteria.sort_by == "a11y_high_low":
             query = query.order("a11y_overall", desc=True, nullsfirst=False)
+            # Few colleges have a score, so put the likeliest match first
+            if criteria.q:
+                query = query.order(SIZE, desc=True, nullsfirst=False)
 
         # Sort by name
         if criteria.sort_by == "alphabetical":
@@ -213,10 +220,11 @@ class CollegeModel:
         if not words:
             return []
         search = supabase.table(get_table_name("colleges")).select(
-            "slug, name, city, state"
+            f"slug, name, city, state, size:{SIZE}"
         )
         search = match_words(search, words)
-        found: list[Any] = search.order("name").limit(1000).execute().data or []
+        search = search.order(SIZE, desc=True, nullsfirst=False).limit(1000)
+        found: list[Any] = search.execute().data or []
         found.sort(key=lambda college: search_rank(college, words))
         slugs = [college["slug"] for college in found[:limit]]
         by_slug = {c["slug"]: c for c in self.get_colleges_by_slugs(slugs)}

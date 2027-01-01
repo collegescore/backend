@@ -13,7 +13,11 @@ COLLEGES = [
     ("uw-seattle", "University of Washington-Seattle Campus", "Seattle", "WA"),
     ("wsu", "Washington State University", "Pullman", "WA"),
 ]
-ROWS = [dict(zip(("slug", "name", "city", "state"), c)) for c in COLLEGES]
+SIZES = {"central": 9000, "uw-bothell": 6000, "uw-seattle": 50000, "wsu": 27000}
+ROWS = [
+    {**dict(zip(("slug", "name", "city", "state"), c)), "size": SIZES.get(c[0])}
+    for c in COLLEGES
+]
 
 
 class FakeTable:
@@ -30,7 +34,7 @@ class FakeTable:
     def select(self, _columns):
         return self
 
-    def order(self, _column):
+    def order(self, _column, **_options):
         return self
 
     def or_(self, text):
@@ -80,15 +84,18 @@ def test_words_can_come_from_the_name_city_and_state(search):
     assert search("central ellensburg wa") == ["central"]
 
 
-def test_the_closest_matches_come_first(search):
+def test_the_closest_matches_come_first_then_the_biggest(search):
     assert search("university of washington") == [
-        "uw-bothell",
         "uw-seattle",
-        "central",
+        "uw-bothell",
         "wsu",
+        "central",
     ]
-    assert search("washington")[0] == "wsu"
-    assert search("washington", 1) == ["wsu"]
+    assert search("washington") == ["uw-seattle", "wsu", "central", "uw-bothell"]
+    assert search("washington", 1) == ["uw-seattle"]
+    # An exact name is first, however small. A size can be missing.
+    assert search("antioch university seattle") == ["antioch-seattle"]
+    assert search("seattle") == ["uw-seattle", "antioch-seattle"]
 
 
 def test_punctuation_does_not_matter(search):
