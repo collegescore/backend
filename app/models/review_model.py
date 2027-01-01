@@ -47,9 +47,7 @@ class ReviewModel:
             raise ValueError("No reviews found for this college")
         return response.data
 
-    def get_ratings_rows(
-        self, college_slug: str, created_before: Optional[str] = None
-    ):
+    def get_ratings_rows(self, college_slug: str, created_before: Optional[str] = None):
         """Get raw rating and opt-in identity rows for a specific college (public + aggregates_only, excluding rejected/withdrawn)"""
         supabase = get_supabase()
         query = (

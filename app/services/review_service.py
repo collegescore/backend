@@ -287,9 +287,7 @@ class ReviewService:
         if pending >= get_aggregate_batch_size() or ReviewService._is_refresh_overdue(
             counter_row.get("last_aggregated_at"), now
         ):
-            ReviewService.refresh_college_scores(
-                college_slug, consumed_pending=pending
-            )
+            ReviewService.refresh_college_scores(college_slug, consumed_pending=pending)
             return True
 
         return False
