@@ -31,3 +31,15 @@ python -m scripts.crosswalk.enrich_colleges --all --apply   # save every college
 ### Generate a reviewable CeDaR / Clery crosswalk CSV
 
 Use `build_crosswalk()` and `write_crosswalk_csv()` from `scripts/crosswalk/matcher.py` to output a CSV with `status` (`auto_accepted`, `needs_review`, `unmatched`) for human spot-checking before loading into Supabase.
+
+### Load programs for students with intellectual disabilities
+
+Run `migrations/010_id_programs.sql` and `migrations/011_think_college.sql` once, then:
+
+```bash
+# The date is the day you saved Think College's pages
+python -m scripts.id_programs ../cpeds --think-college-saved 2027-01-01            # preview
+python -m scripts.id_programs ../cpeds --think-college-saved 2027-01-01 --apply    # save
+```
+
+`scripts/id_programs.py` explains the files it needs.

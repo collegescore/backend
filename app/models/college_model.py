@@ -94,6 +94,21 @@ class CollegeModel:
         )
         return response.data[0] if response.data else {}
 
+    def get_id_program_sources(self, slug: str) -> Dict:
+        """What the sources for intellectual disability programs say about a college"""
+        columns = ",".join(
+            f"{name}:{get_table_name(f'college_{name}')}(collected_at,data,source_url)"
+            for name in ("ctp", "ihea", "thinkcollege")
+        )
+        response = (
+            get_supabase()
+            .table(get_table_name("colleges"))
+            .select(columns)
+            .eq("slug", slug)
+            .execute()
+        )
+        return response.data[0] if response.data else {}
+
     def update_college(self, slug: str, data: Dict):
         """Update a college's information"""
         supabase = get_supabase()
