@@ -1,0 +1,50 @@
+name: Accessibility Issue Report
+description: Report an accessibility-related API, data, or documentation barrier
+title: "[A11y] "
+labels: ["accessibility", "bug"]
+
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## Accessibility Issue Report
+
+        Thanks for helping us make College Score more accessible! For website UI issues, you can also report them in [`collegescore/frontend`](https://github.com/collegescore/frontend/issues/new?template=accessibility.yml) or email `jmankoff@uw.edu`.
+
+  - type: input
+    id: summary
+    attributes:
+      label: Summary
+      description: Briefly describe the accessibility issue.
+      placeholder: e.g., "Error response returns raw code instead of plain-language message"
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: Steps to Reproduce / Details
+      description: Endpoint, data field, or documentation page affected, and steps to reproduce.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Behavior
+      description: What should happen instead?
+    validations:
+      required: true
+
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity (Optional)
+      options:
+        - Select severity...
+        - Blocker (prevents use)
+        - Major (serious barrier)
+        - Minor (annoyance)
+        - Enhancement (suggestion)
+    validations:
+      required: false

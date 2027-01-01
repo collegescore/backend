@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Frontend Accessibility Issue Report
+    url: https://github.com/collegescore/frontend/issues/new?template=accessibility.yml
+    about: Report website UI, keyboard, or screen reader barriers in collegescore/frontend.
+  - name: Accessibility Statement & Email Contact
+    url: https://github.com/collegescore/backend/blob/main/ACCESSIBILITY.md
+    about: Read our accessibility commitment or email jmankoff@uw.edu if you prefer not to use GitHub.
