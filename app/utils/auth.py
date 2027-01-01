@@ -1,8 +1,10 @@
 import os
 import requests
 from dotenv import load_dotenv
-from fastapi import Header, HTTPException
+from fastapi import Depends, Header, HTTPException
 from jose import jwt
+
+from app.models.admin_model import AdminModel
 
 load_dotenv()
 
@@ -39,3 +41,10 @@ def get_current_user_id(authorization: str = Header(None)):
         return payload.get("sub")
     except Exception as e:
         raise HTTPException(status_code=401, detail=f"Auth failed: {str(e)}")
+
+
+def get_current_admin_id(user_id: str = Depends(get_current_user_id)) -> str:
+    """The signed-in person's ID, if they are an administrator"""
+    if not user_id or not AdminModel().is_admin(user_id):
+        raise HTTPException(status_code=403, detail="Administrators only")
+    return user_id

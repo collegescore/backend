@@ -1,6 +1,11 @@
 import json
+import logging
+from typing import Any, Dict
+
 from app.models.college_model import CollegeModel
 from app.schemas.college_schema import FilterCollegesRequest
+
+logger = logging.getLogger(__name__)
 
 
 class CollegeService:
@@ -43,7 +48,33 @@ class CollegeService:
                     formatted["category_rating_averages"] = cat_avgs
             except ValueError:
                 pass
+        formatted["sources"] = CollegeService._get_sources(slug)
         return formatted
+
+    @staticmethod
+    def _get_sources(slug: str) -> Dict[str, Any]:
+        """When each source's data was last checked, and what came from CeDaR."""
+        try:
+            rows = CollegeModel().get_college_sources(slug)
+        except Exception:
+            # The page is still useful without this
+            logger.exception("Could not read the data sources for %s", slug)
+            return {}
+        sources: Dict[str, Any] = {
+            name: {"checked_at": rows[name]["collected_at"]}
+            for name in ("scorecard", "census")
+            if rows.get(name)
+        }
+        cedar = rows.get("cedar")
+        if cedar:
+            # Details entered by people replace CeDaR's (see merge_college_sources)
+            manual = (rows.get("manual") or {}).get("data") or {}
+            sources["cedar"] = {
+                "checked_at": cedar["collected_at"],
+                "fields": sorted(set(cedar["data"]) - set(manual)),
+                "url": cedar["source_url"],
+            }
+        return sources
 
     @staticmethod
     def get_num_colleges(criteria: FilterCollegesRequest):

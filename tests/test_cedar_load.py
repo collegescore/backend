@@ -1,3 +1,5 @@
+from datetime import date
+
 from scripts.cedar.load import (
     accepted_matches,
     match_colleges,
@@ -144,8 +146,12 @@ class FakeSupabase:
 
 def test_saves_in_batches_to_the_cedar_table_then_merges(monkeypatch):
     monkeypatch.setenv("USE_TEST_TABLES", "true")
-    rows = [source_row(str(i), cedar(dso_phone="1")) for i in range(BATCH_SIZE + 1)]
+    rows = [
+        source_row(str(i), cedar(dso_phone="1"), date(2019, 1, 1))
+        for i in range(BATCH_SIZE + 1)
+    ]
     assert rows[0]["data"] == {"dso_phone": "1"} and rows[0]["source_url"] == URL
+    assert rows[0]["collected_at"].startswith("2019-01-01")
     supabase = FakeSupabase()
     save_source(supabase, "cedar", rows)
     assert merge_sources(supabase) == 3
