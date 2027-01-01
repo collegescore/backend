@@ -553,3 +553,34 @@ def test_pages_have_every_college_once(sort_by):
     ]
     assert pages == everything
     assert len(set(pages)) == len(pages)
+
+
+def test_search_puts_the_biggest_college_first():
+    supabase = get_supabase()
+    table = get_table_name("colleges")
+    model = CollegeModel()
+    sizes = {"size-none": None, "size-small": 900, "size-big": 50000}
+    slugs = list(sizes)
+    supabase.table(table).delete().in_("slug", slugs).execute()
+    supabase.table(table).insert(
+        [
+            {
+                "slug": slug,
+                "name": f"Zzquorn College {slug}",
+                "city": "Test City",
+                "state": "TS",
+                "university_summary": {"total_enrollment": size} if size else None,
+            }
+            for slug, size in sizes.items()
+        ]
+    ).execute()
+
+    try:
+        expected = ["size-big", "size-small", "size-none"]
+        found = model.search_colleges("zzquorn test")
+        assert [college["slug"] for college in found] == expected
+        listed = model.filter_colleges(FilterCollegesRequest(q="test zzquorn"))
+        assert [college["slug"] for college in listed] == expected
+        assert model.get_num_colleges(FilterCollegesRequest(q="zzquorn big")) == 1
+    finally:
+        supabase.table(table).delete().in_("slug", slugs).execute()
