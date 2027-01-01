@@ -31,6 +31,15 @@ class FilterCollegesRequest(BaseModel):
     has_deaf_culture_center: Optional[bool] = None
     has_asl_program: Optional[bool] = None
     has_disability_studies_program: Optional[bool] = None
+    has_deaf_studies_program: Optional[bool] = None
+    has_braille_courses: Optional[bool] = None
+    has_autism_program: Optional[bool] = None
+    has_deaf_hoh_program: Optional[bool] = None
+    has_intellectual_disability_program: Optional[bool] = None
+    has_ld_adhd_program: Optional[bool] = None
+    has_disability_coaching: Optional[bool] = None
+    has_disability_tutoring: Optional[bool] = None
+    has_disability_testing: Optional[bool] = None
     min_a11y: float = 0.0
     min_safety: float = 0.0
     min_inclusivity: float = 0.0

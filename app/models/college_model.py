@@ -40,12 +40,22 @@ class CollegeModel:
             q = q.or_(
                 "dcc.eq.true,accessibility_info->>has_disability_cultural_center.eq.true"
             )
-        if criteria.has_deaf_culture_center is True:
-            q = q.eq("accessibility_info->>has_deaf_culture_center", "true")
-        if criteria.has_asl_program is True:
-            q = q.eq("accessibility_info->>has_asl_program", "true")
-        if criteria.has_disability_studies_program is True:
-            q = q.eq("accessibility_info->>has_disability_studies_program", "true")
+        for info_flag in (
+            "has_deaf_culture_center",
+            "has_asl_program",
+            "has_disability_studies_program",
+            "has_deaf_studies_program",
+            "has_braille_courses",
+            "has_autism_program",
+            "has_deaf_hoh_program",
+            "has_intellectual_disability_program",
+            "has_ld_adhd_program",
+            "has_disability_coaching",
+            "has_disability_tutoring",
+            "has_disability_testing",
+        ):
+            if getattr(criteria, info_flag, None) is True:
+                q = q.eq(f"accessibility_info->>{info_flag}", "true")
         if criteria.min_a11y > 0:
             q = q.gte("a11y_overall", criteria.min_a11y)
         if criteria.min_safety > 0:

@@ -289,6 +289,10 @@ def test_apply_base_filters_supports_institutional_cedar_and_min_a11y():
         has_deaf_culture_center=True,
         has_asl_program=True,
         has_disability_studies_program=True,
+        has_deaf_studies_program=True,
+        has_braille_courses=True,
+        has_autism_program=True,
+        has_disability_coaching=True,
         min_a11y=3.5,
         min_safety=4.0,
         min_inclusivity=3.0,
@@ -312,6 +316,10 @@ def test_apply_base_filters_supports_institutional_cedar_and_min_a11y():
         "accessibility_info->>has_disability_studies_program",
         "true",
     ) in calls
+    assert ("eq", "accessibility_info->>has_deaf_studies_program", "true") in calls
+    assert ("eq", "accessibility_info->>has_braille_courses", "true") in calls
+    assert ("eq", "accessibility_info->>has_autism_program", "true") in calls
+    assert ("eq", "accessibility_info->>has_disability_coaching", "true") in calls
     assert ("gte", "a11y_overall", 3.5) in calls
     assert ("gte", "safety_overall", 4.0) in calls
     assert ("gte", "inclusivity_overall", 3.0) in calls

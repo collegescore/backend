@@ -79,6 +79,40 @@ def test_reads_a_college_page():
     }
 
 
+def test_extracts_specialized_programs_services_and_courses():
+    html = f"""<html><head><title>Rich College | CeDaR</title>
+    <link rel="canonical" href="{URL}"></head><body>
+    <article class="node node--type-cedar-record">{OFFICE}
+    <div class="field--name-field-courses-or-degree-programs"><ul>
+      <li>Deaf studies courses or degree programs</li>
+      <li>Braille courses</li>
+    </ul></div>
+    <div class="field--name-field-disability-related-program"><ul>
+      <li>Specialized programs or courses for students with autism</li>
+      <li>Specialized programs or courses for students with learning disabilities and/or ADHD</li>
+      <li>No additional specialized programs are offered at this institution</li>
+    </ul></div>
+    <div class="field--name-field-disability-related-service"><ul>
+      <li>Coaching services for students with disabilities</li>
+      <li>Tutoring specifically for students with disabilities</li>
+      <li>Testing to provide documentation of a disability (e.g., for diagnosis of learning disability)</li>
+    </ul></div>
+    </article></body></html>"""
+
+    [college] = parse_page(html)
+    info = college.accessibility_info
+    assert info["has_deaf_studies_program"] is True
+    assert info["has_braille_courses"] is True
+    assert info["has_autism_program"] is True
+    assert info["has_ld_adhd_program"] is True
+    assert "has_deaf_hoh_program" not in info
+    assert info["has_disability_coaching"] is True
+    assert info["has_disability_tutoring"] is True
+    assert info["has_disability_testing"] is True
+    assert len(info["specialized_programs"]) == 2
+    assert len(info["disability_services"]) == 3
+
+
 def test_reads_every_college_on_a_list():
     item = (
         '<article class="node node--type-cedar-record"><h2 class="node__title">'
