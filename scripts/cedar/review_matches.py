@@ -201,6 +201,12 @@ HTML_PAGE = """<!DOCTYPE html>
     .badge.unmatched { background: #ffebee; color: #b71c1c; }
     .badge.needs_review { background: #fff3e0; color: var(--warn); }
     .badge.matched { background: #e8f5e9; color: var(--ok); }
+    .badge.closed { background: #fce4ec; color: #880e4f; }
+    .note-box { margin: 8px 0 12px; padding: 9px 12px; border-radius: 6px; font-size: 0.9rem; border-left: 4px solid var(--primary); background: #eef5ff; }
+    .note-box.closed { border-left-color: #b71c1c; background: #fff1f2; color: #7f1d1d; }
+    .note-box.renamed { border-left-color: var(--ok); background: #f0fdf4; color: #14532d; }
+    .note-box.branch, .note-box.department { border-left-color: #1565c0; background: #eff6ff; color: #1e3a8a; }
+    .card.is-closed { opacity: 0.78; }
     .school-title { margin: 0 0 4px; font-size: 1.1rem; }
     .details { font-size: 0.9rem; color: var(--muted); }
     .details a { color: var(--primary); }
@@ -231,7 +237,8 @@ HTML_PAGE = """<!DOCTYPE html>
     <div class="actions">
       <div class="filter-tabs" role="group" aria-label="Filter list">
         <button type="button" id="tab-all" class="active" onclick="setTab('all')">All</button>
-        <button type="button" id="tab-pending" onclick="setTab('pending')">Unresolved</button>
+        <button type="button" id="tab-pending" onclick="setTab('pending')">Active Unresolved</button>
+        <button type="button" id="tab-closed" onclick="setTab('closed')">Closed</button>
         <button type="button" id="tab-approved" onclick="setTab('approved')">Approved</button>
       </div>
       <button type="button" class="primary" onclick="saveAll()">Save approved-matches.csv</button>
@@ -325,6 +332,7 @@ HTML_PAGE = """<!DOCTYPE html>
       const state = document.getElementById('new-state-' + idx).value.trim().toUpperCase();
       const slug = document.getElementById('new-slug-' + idx).value.trim();
       const inst_url = document.getElementById('new-url-' + idx).value.trim();
+      const parent_slug = document.getElementById('new-parent-' + idx).value.trim();
       const scope = document.getElementById('new-scope-' + idx).value;
       const msg = document.getElementById('create-msg-' + idx);
       if (!name || !city || !state || !slug) {
@@ -344,6 +352,7 @@ HTML_PAGE = """<!DOCTYPE html>
           state,
           slug,
           inst_url,
+          parent_slug,
           university_type: scope === 'department' ? 'Department / Graduate School' : '',
         })
       });
@@ -376,14 +385,17 @@ HTML_PAGE = """<!DOCTYPE html>
 
     function render() {
       const approvedCount = items.filter(i => (approved[i.cedar_url] || []).length > 0).length;
+      const closedCount = items.filter(i => i.note_category === 'closed').length;
       document.getElementById('summary').textContent =
-        `${items.length} schools to review (${approvedCount} approved so far — check one or more matches per school)`;
+        `${items.length} schools to review (${approvedCount} approved, ${closedCount} permanently closed)`;
 
       const visible = items
         .map((item, idx) => ({ item, idx }))
         .filter(({ item }) => {
           const has = (approved[item.cedar_url] || []).length > 0;
-          if (currentTab === 'pending') return !has;
+          const isClosed = item.note_category === 'closed';
+          if (currentTab === 'pending') return !has && !isClosed;
+          if (currentTab === 'closed') return isClosed;
           if (currentTab === 'approved') return has;
           return true;
         });
@@ -397,8 +409,9 @@ HTML_PAGE = """<!DOCTYPE html>
       list.innerHTML = visible.map(({ item, idx }) => {
         const chosenList = Array.isArray(approved[item.cedar_url]) ? approved[item.cedar_url] : [];
         const hasChosen = chosenList.length > 0;
+        const isClosed = item.note_category === 'closed';
         const escUrl = item.cedar_url.replace(/'/g, "\\'");
-        return `<article class="card ${hasChosen ? 'approved' : ''}">
+        return `<article class="card ${hasChosen ? 'approved' : ''} ${isClosed ? 'is-closed' : ''}">
           <div class="card-head">
             <div>
               <h2 class="school-title">${escapeHtml(item.cedar_name)}</h2>
@@ -410,9 +423,14 @@ HTML_PAGE = """<!DOCTYPE html>
               </div>
             </div>
             <div>
+              ${isClosed ? '<span class="badge closed" style="margin-right:6px;">Closed</span>' : ''}
               <span class="badge ${hasChosen ? 'matched' : item.status}">${hasChosen ? `Approved (${chosenList.length})` : item.status.replace('_', ' ')}</span>
             </div>
           </div>
+
+          ${item.recommendation ? `<div class="note-box ${escapeHtml(item.note_category || '')}">
+            <strong>Note:</strong> ${escapeHtml(item.recommendation)}
+          </div>` : ''}
 
           ${hasChosen ? `<div class="details" style="margin-bottom:8px;color:var(--ok);">
             Matched to: ${chosenList.map(s => `<code>${escapeHtml(s)}</code>`).join(', ')}
@@ -428,7 +446,7 @@ HTML_PAGE = """<!DOCTYPE html>
 
           <div class="search-row">
             <label for="q-${idx}" class="meta" style="align-self:center;">Help match (name, former name, city, domain, or slug):</label>
-            <input id="q-${idx}" type="text" placeholder="e.g., Florida Keys, College of the Florida Keys, fkcc.edu..." value="${escapeHtml(item.cedar_name)}" onkeydown="if(event.key==='Enter'){event.preventDefault();runSearch(${idx});}" />
+            <input id="q-${idx}" type="text" placeholder="e.g., Florida Keys, College of the Florida Keys, fkcc.edu..." value="${escapeHtml(item.search_hint || item.cedar_name)}" onkeydown="if(event.key==='Enter'){event.preventDefault();runSearch(${idx});}" />
             <input id="st-${idx}" class="state" type="text" aria-label="State code" placeholder="State" value="${escapeHtml(item.cedar_state)}" onkeydown="if(event.key==='Enter'){event.preventDefault();runSearch(${idx});}" />
             <button type="button" onclick="runSearch(${idx})">Search Colleges</button>
           </div>
@@ -439,15 +457,16 @@ HTML_PAGE = """<!DOCTYPE html>
             <div class="create-grid">
               <label>Scope
                 <select id="new-scope-${idx}" style="font:inherit;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:#fff;">
-                  <option value="campus">Branch / satellite campus</option>
-                  <option value="department">Specific department / graduate school only</option>
+                  <option value="campus" ${item.note_category !== 'department' ? 'selected' : ''}>Branch / satellite campus</option>
+                  <option value="department" ${item.note_category === 'department' ? 'selected' : ''}>Specific department / graduate school only</option>
                 </select>
               </label>
-              <label>Campus or Department Name<input id="new-name-${idx}" type="text" value="${escapeHtml(item.cedar_name)}" /></label>
+              <label>Campus or Department Name<input id="new-name-${idx}" type="text" value="${escapeHtml(item.suggested_new_name || item.cedar_name)}" /></label>
               <label>City<input id="new-city-${idx}" type="text" value="${escapeHtml(item.cedar_city)}" /></label>
               <label>State (2-letter)<input id="new-state-${idx}" type="text" value="${escapeHtml(item.cedar_state)}" /></label>
               <label>Slug<input id="new-slug-${idx}" type="text" value="${escapeHtml(item.suggested_new_slug)}" /></label>
               <label>Website (optional)<input id="new-url-${idx}" type="text" value="${escapeHtml(item.cedar_website)}" /></label>
+              <label>Parent University Slug (optional)<input id="new-parent-${idx}" type="text" placeholder="e.g., long-island-university-brookville-ny" value="${escapeHtml(item.candidates[0]?.slug || '')}" /></label>
             </div>
             <div style="margin-top:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
               <button type="button" class="primary small" onclick="createCollege(${idx})">Create Campus &amp; Select Match</button>
@@ -504,12 +523,25 @@ def main() -> int:
     matches = match_colleges(cedar.values(), colleges)
 
     approved = read_approved_multi(output_path) if output_path.exists() else {}
+    notes_path = args.folder / "match-notes.json"
+    notes: Dict[str, Dict[str, str]] = (
+        json.loads(notes_path.read_text(encoding="utf-8"))
+        if notes_path.exists()
+        else {}
+    )
 
     review_items = []
     for m in matches:
         if m.status == "auto_accepted":
             continue
         c_rec = cedar.get(m.external_id)
+        note = notes.get(m.external_id, {})
+        query_name = note.get("search_hint") or (
+            c_rec.name if c_rec else m.external_name
+        )
+        new_name = note.get("suggested_name") or (
+            c_rec.name if c_rec else m.external_name
+        )
         review_items.append(
             {
                 "status": m.status,
@@ -521,13 +553,17 @@ def main() -> int:
                 "cedar_state": c_rec.state if c_rec else "",
                 "cedar_address": c_rec.address if c_rec else "",
                 "cedar_website": c_rec.website if c_rec else "",
+                "note_category": note.get("category", ""),
+                "recommendation": note.get("recommendation", ""),
+                "search_hint": note.get("search_hint", ""),
+                "suggested_new_name": new_name,
                 "suggested_new_slug": _slugify(
-                    c_rec.name if c_rec else m.external_name,
+                    new_name,
                     c_rec.city if c_rec else "",
                     c_rec.state if c_rec else "",
                 ),
                 "candidates": _top_candidates(
-                    cedar_name=c_rec.name if c_rec else m.external_name,
+                    cedar_name=query_name,
                     cedar_city=c_rec.city if c_rec else "",
                     cedar_state=c_rec.state if c_rec else "",
                     cedar_website=c_rec.website if c_rec else "",
@@ -536,7 +572,13 @@ def main() -> int:
                 ),
             }
         )
-    review_items.sort(key=lambda r: (r["status"] != "needs_review", r["cedar_name"]))
+    review_items.sort(
+        key=lambda r: (
+            r["note_category"] == "closed",
+            r["status"] != "needs_review",
+            r["cedar_name"],
+        )
+    )
 
     class Handler(BaseHTTPRequestHandler):
         def _send_json(self, payload: Any, status: int = 200) -> None:
@@ -605,6 +647,7 @@ def main() -> int:
                 state = str(data.get("state") or "").strip().upper()
                 slug = str(data.get("slug") or "").strip().lower()
                 inst_url = str(data.get("inst_url") or "").strip()
+                parent_slug = str(data.get("parent_slug") or "").strip().lower()
                 university_type = str(data.get("university_type") or "").strip()
                 cedar_url = str(data.get("cedar_url") or "").strip()
                 if not (name and city and state and slug):
@@ -627,6 +670,8 @@ def main() -> int:
                 }
                 if inst_url:
                     row["inst_url"] = inst_url
+                if parent_slug:
+                    row["parent_slug"] = parent_slug
                 if university_type:
                     row["university_type"] = university_type
                 try:

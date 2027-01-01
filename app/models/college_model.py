@@ -173,6 +173,18 @@ class CollegeModel:
         )
         return response.data or []
 
+    def get_child_colleges(self, parent_slug: str):
+        """Return branch campuses and department listings nested under this parent university."""
+        supabase = get_supabase()
+        response = (
+            supabase.table(get_table_name("colleges"))
+            .select("slug, name, city, state, university_type")
+            .eq("parent_slug", parent_slug)
+            .order("name", desc=False)
+            .execute()
+        )
+        return response.data or []
+
     def get_num_colleges(self, criteria: FilterCollegesRequest):
         """Get the number of colleges that match the given filter criteria."""
         supabase = get_supabase()
