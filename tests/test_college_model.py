@@ -529,3 +529,19 @@ def test_get_num_colleges_returns_zero_when_count_is_none(monkeypatch):
     count = CollegeModel().get_num_colleges(FilterCollegesRequest())
 
     assert count == 0
+
+
+@pytest.mark.parametrize("sort_by", ["a11y_high_low", "alphabetical"])
+def test_pages_have_every_college_once(sort_by):
+    def page(number, limit):
+        criteria = FilterCollegesRequest(sort_by=sort_by, page=number, limit=limit)
+        return [c["slug"] for c in CollegeModel().filter_colleges(criteria)]
+
+    everything = page(1, 100)
+    pages = [
+        slug
+        for number in range(1, len(everything) // 4 + 2)
+        for slug in page(number, 4)
+    ]
+    assert pages == everything
+    assert len(set(pages)) == len(pages)
