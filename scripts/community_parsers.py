@@ -1020,7 +1020,9 @@ def main() -> int:
     def _from_html(
         parser_fn: Callable[[str], List[ParsedRecord]],
     ) -> Callable[[Path], List[ParsedRecord]]:
-        return lambda path: parser_fn(path.read_text(encoding="utf-8", errors="replace"))
+        return lambda path: parser_fn(
+            path.read_text(encoding="utf-8", errors="replace")
+        )
 
     specs: List[Tuple[str, str, Callable[[Path], List[ParsedRecord]], List[str]]] = [
         (
