@@ -6,11 +6,16 @@ CLI runner to enrich existing Supabase `colleges` rows with:
    Geocoder (using lat/lon from College Scorecard).
 3. City/county diversity demographics from the US Census ACS 5-year API.
 
-Safe by default: runs in --dry-run mode unless --apply is passed.
+Safe by default: previews changes unless --apply is passed, and refuses to write
+to the real `colleges` table unless --real-tables is passed too.
+
+Colleges that already have this data are skipped, so an interrupted run can be
+continued by running the same command again.
 
 Example:
-    python -m scripts.crosswalk.enrich_colleges --limit 10 --dry-run
-    python -m scripts.crosswalk.enrich_colleges --limit 50 --apply
+    python -m scripts.crosswalk.enrich_colleges --limit 10
+    python -m scripts.crosswalk.enrich_colleges --all --apply
+    python -m scripts.crosswalk.enrich_colleges --all --apply --real-tables
 """
 
 from __future__ import annotations
@@ -18,8 +23,10 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, List, Optional
 
 from dotenv import load_dotenv
 
@@ -30,123 +37,209 @@ if str(BACKEND_ROOT) not in sys.path:
 
 from app.db import get_supabase, get_table_name  # noqa: E402
 from scripts.crosswalk.sources import (  # noqa: E402
-    fetch_census_demographics,
+    SCORECARD_BATCH_SIZE,
+    CensusDemographics,
     fetch_scorecard_school,
+    fetch_scorecard_schools_by_id,
     geocode_coordinates,
 )
 
+# Supabase returns at most 1,000 rows per request by default
+PAGE_SIZE = 1000
+# Stay gentle on the free Census geocoder
+GEOCODER_WORKERS = 4
 
-def enrich_college_row(row: Dict[str, Any]) -> Dict[str, Any]:
-    """Fetch Scorecard + Census enrichment payload for a single college row."""
-    existing_summary = row.get("university_summary") or {}
-    if isinstance(existing_summary, str):
+
+def _as_dict(value: Any) -> Dict[str, Any]:
+    """Read a JSON column that may be stored as an object, a string, or null."""
+    if isinstance(value, str):
         try:
-            existing_summary = json.loads(existing_summary)
+            value = json.loads(value)
         except json.JSONDecodeError:
-            existing_summary = {}
+            return {}
+    return value if isinstance(value, dict) else {}
 
-    scorecard = fetch_scorecard_school(
-        ipeds_unitid=row.get("ipeds_unitid"),
-        name=row.get("name"),
-        city=row.get("city"),
-        state=row.get("state"),
-        website_url=existing_summary.get("website_url"),
+
+def unitid_for(row: Dict[str, Any]) -> Optional[str]:
+    """The college's UNITID. `colleges.id` was imported from Scorecard's id."""
+    value = row.get("ipeds_unitid") or row.get("id")
+    return str(value) if value else None
+
+
+def is_enriched(row: Dict[str, Any]) -> bool:
+    return bool(_as_dict(row.get("university_summary")) and row.get("county_fips"))
+
+
+def load_colleges(supabase: Any, table: str) -> List[Dict[str, Any]]:
+    """Load every row, in a stable order, one page at a time."""
+    rows: List[Dict[str, Any]] = []
+    while True:
+        page = (
+            supabase.table(table)
+            .select("*")
+            .order("slug")
+            .range(len(rows), len(rows) + PAGE_SIZE - 1)
+            .execute()
+            .data
+            or []
+        )
+        rows.extend(page)
+        if len(page) < PAGE_SIZE:
+            return rows
+
+
+def find_scorecard_schools(rows: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    """Return {slug: Scorecard school}, by ID where known and otherwise by name."""
+    by_id = fetch_scorecard_schools_by_id(
+        unitid for unitid in map(unitid_for, rows) if unitid
     )
-    if not scorecard:
-        return {}
+    schools: Dict[str, Dict[str, Any]] = {}
+    for row in rows:
+        unitid = unitid_for(row)
+        school = (
+            by_id.get(unitid)
+            if unitid
+            else fetch_scorecard_school(
+                name=row.get("name"),
+                city=row.get("city"),
+                state=row.get("state"),
+                website_url=_as_dict(row.get("university_summary")).get("website_url"),
+            )
+        )
+        if school:
+            schools[row["slug"]] = school
+    return schools
 
-    update: Dict[str, Any] = {}
-    if scorecard.get("ipeds_unitid"):
-        update["ipeds_unitid"] = scorecard["ipeds_unitid"]
-    if scorecard.get("opeid"):
-        update["opeid"] = scorecard["opeid"]
-    if scorecard.get("university_summary"):
-        update["university_summary"] = scorecard["university_summary"]
 
-    lat, lon = scorecard.get("lat"), scorecard.get("lon")
-    if lat is not None and lon is not None:
-        geo = geocode_coordinates(lat, lon)
-        if geo:
-            update["county_fips"] = geo.county_fips
-            # Never overwrite existing place_fips or cbsa_code with None
-            if geo.place_fips:
-                update["place_fips"] = geo.place_fips
-            if geo.cbsa_code:
-                update["cbsa_code"] = geo.cbsa_code
+def build_update(
+    row: Dict[str, Any], school: Dict[str, Any], census: CensusDemographics
+) -> Dict[str, Any]:
+    """Build the column updates for one college, keeping existing details."""
+    update: Dict[str, Any] = {
+        "ipeds_unitid": school["ipeds_unitid"],
+        "university_summary": {
+            **_as_dict(row.get("university_summary")),
+            **{k: v for k, v in school["university_summary"].items() if v is not None},
+        },
+    }
+    if school.get("opeid"):
+        update["opeid"] = school["opeid"]
 
-            diversity = fetch_census_demographics(geo)
-            if diversity:
-                existing_a11y = row.get("accessibility_info") or {}
-                if isinstance(existing_a11y, str):
-                    try:
-                        existing_a11y = json.loads(existing_a11y)
-                    except json.JSONDecodeError:
-                        existing_a11y = {}
-                city_overview = dict(existing_a11y.get("city_overview") or {})
-                city_overview["diversity"] = diversity
-                update["accessibility_info"] = {
-                    **existing_a11y,
-                    "city_overview": city_overview,
-                }
+    lat, lon = school.get("lat"), school.get("lon")
+    geo = geocode_coordinates(lat, lon) if lat is not None and lon is not None else None
+    if not geo:
+        return update
 
+    update["county_fips"] = geo.county_fips
+    # Never overwrite existing place_fips or cbsa_code with None
+    if geo.place_fips:
+        update["place_fips"] = geo.place_fips
+    if geo.cbsa_code:
+        update["cbsa_code"] = geo.cbsa_code
+
+    diversity = census.lookup(geo)
+    if diversity:
+        accessibility_info = _as_dict(row.get("accessibility_info"))
+        update["accessibility_info"] = {
+            **accessibility_info,
+            "city_overview": {
+                **_as_dict(accessibility_info.get("city_overview")),
+                "diversity": diversity,
+            },
+        }
     return update
 
 
-def main() -> None:
+def enrich(
+    supabase: Any, table: str, rows: List[Dict[str, Any]], apply: bool
+) -> Counter:
+    """Enrich the rows in batches, saving each college as soon as it is ready."""
+    census = CensusDemographics()
+    counts: Counter = Counter()
+
+    def report(status: str, slug: str, detail: str) -> None:
+        counts[status] += 1
+        print(f"  [{status}] {slug}: {detail}", flush=True)
+
+    with ThreadPoolExecutor(max_workers=GEOCODER_WORKERS) as pool:
+        for start in range(0, len(rows), SCORECARD_BATCH_SIZE):
+            batch = rows[start : start + SCORECARD_BATCH_SIZE]
+            schools = find_scorecard_schools(batch)
+            jobs = {}
+            for row in batch:
+                slug, school = row["slug"], schools.get(row["slug"])
+                if not school:
+                    report("SKIP", slug, "no Scorecard match")
+                elif school.get("state") != row.get("state"):
+                    report("REVIEW", slug, f"ID belongs to {school.get('name')}")
+                else:
+                    jobs[pool.submit(build_update, row, school, census)] = slug
+
+            for job in as_completed(jobs):
+                slug = jobs[job]
+                try:
+                    update = job.result()
+                    if apply:
+                        supabase.table(table).update(update).eq("slug", slug).execute()
+                except Exception as exc:
+                    report("ERROR", slug, str(exc))
+                    continue
+                report("OK" if apply else "DRY", slug, ", ".join(sorted(update)))
+            print(f"{min(start + len(batch), len(rows))}/{len(rows)} done", flush=True)
+    return counts
+
+
+def main() -> int:
     load_dotenv()
     parser = argparse.ArgumentParser(
         description="Enrich Supabase colleges with Scorecard + Census data."
     )
-    parser.add_argument(
+    amount = parser.add_mutually_exclusive_group()
+    amount.add_argument(
         "--limit",
         type=int,
         default=10,
         help="Max number of colleges to process (default: 10).",
     )
-    parser.add_argument(
+    amount.add_argument("--all", action="store_true", help="Process every college.")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--dry-run",
         action="store_true",
         help="Preview updates without writing to Supabase (default behavior).",
     )
+    mode.add_argument("--apply", action="store_true", help="Write updates to Supabase.")
     parser.add_argument(
-        "--apply",
+        "--real-tables",
         action="store_true",
-        help="Write updates to Supabase. Without this flag, runs in dry-run mode.",
+        help="Allow --apply to write to the real colleges table.",
+    )
+    parser.add_argument(
+        "--refresh",
+        action="store_true",
+        help="Also update colleges that already have this data.",
     )
     args = parser.parse_args()
-    should_apply = bool(args.apply and not args.dry_run)
+
+    table = get_table_name("colleges")
+    if args.apply and table == "colleges" and not args.real_tables:
+        parser.error(
+            "this would change the real colleges table. Add --real-tables to "
+            "confirm, or set USE_TEST_TABLES=true."
+        )
 
     supabase = get_supabase()
-    table = get_table_name("colleges")
-    rows = supabase.table(table).select("*").limit(args.limit).execute().data or []
+    colleges = load_colleges(supabase, table)
+    rows = [r for r in colleges if args.refresh or not is_enriched(r)]
+    print(f"{len(colleges)} colleges in `{table}`, {len(rows)} to enrich.")
+    if not args.all:
+        rows = rows[: args.limit]
+    print(f"Processing {len(rows)} ({'APPLY' if args.apply else 'DRY RUN'})...")
 
-    print(
-        f"Processing {len(rows)} colleges from `{table}` "
-        f"({'APPLY' if should_apply else 'DRY RUN'})..."
-    )
-
-    updated = 0
-    for row in rows:
-        slug = row["slug"]
-        try:
-            payload = enrich_college_row(row)
-        except Exception as exc:
-            print(f"  [ERROR] {slug}: {exc}")
-            continue
-
-        if not payload:
-            print(f"  [SKIP]  {slug}: no Scorecard match")
-            continue
-
-        if should_apply:
-            supabase.table(table).update(payload).eq("slug", slug).execute()
-            print(f"  [OK]    {slug}: updated {sorted(payload.keys())}")
-        else:
-            print(f"  [DRY]   {slug}: would update {sorted(payload.keys())}")
-        updated += 1
-
-    print(f"Done. Enriched {updated}/{len(rows)} colleges.")
+    counts = enrich(supabase, table, rows, args.apply)
+    print("Finished:", ", ".join(f"{k} {v}" for k, v in counts.items()) or "nothing")
+    return 1 if counts["ERROR"] else 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

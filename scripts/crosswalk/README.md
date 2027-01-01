@@ -19,9 +19,13 @@ Offline tooling for aligning CollegeScore's `colleges` table with external datas
 ```bash
 # Requires SCORECARD_API_KEY, SUPABASE_URL, SUPABASE_SECRET_KEY in .env
 # Optional: CENSUS_API_KEY (recommended for higher Census rate limits)
-python -m scripts.crosswalk.enrich_colleges --limit 10
-python -m scripts.crosswalk.enrich_colleges --limit 50 --apply
+python -m scripts.crosswalk.enrich_colleges --limit 10      # preview
+python -m scripts.crosswalk.enrich_colleges --all --apply   # save every college
 ```
+
+- `USE_TEST_TABLES` decides which tables are used. Writing to the real `colleges` table also requires `--real-tables`. Back it up first.
+- Colleges that already have this data are skipped, so if a run stops, run the same command again to continue. Use `--refresh` to update them anyway.
+- `SKIP` means Scorecard has no matching school. `REVIEW` means the ID belongs to a school in another state, so nothing was saved. `ERROR` rows are retried on the next run.
 
 ### Generate a reviewable CeDaR / Clery crosswalk CSV
 
