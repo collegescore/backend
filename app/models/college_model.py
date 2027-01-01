@@ -8,13 +8,46 @@ from app.schemas.college_schema import FilterCollegesRequest
 class CollegeModel:
     """Database operations for colleges"""
 
+    CAMPUS_SIZE_RANGES = {
+        "very_small": (None, 1500),
+        "small": (1500, 5000),
+        "medium": (5000, 15000),
+        "large": (15000, 25000),
+        "very_large": (25000, None),
+    }
+
     @staticmethod
     def _apply_base_filters(q, criteria: FilterCollegesRequest):
         """Apply base filters to the query based on the given criteria."""
         if criteria.state:
             q = q.eq("state", criteria.state)
+        if criteria.has_detailed_info is True:
+            q = q.not_.is_("accessibility_info", "null")
+        if criteria.school_type:
+            q = q.eq("university_summary->>school_type", criteria.school_type)
+        if criteria.school_ownership:
+            q = q.eq("university_summary->>school_ownership", criteria.school_ownership)
+        if (
+            criteria.campus_size
+            and criteria.campus_size in CollegeModel.CAMPUS_SIZE_RANGES
+        ):
+            low, high = CollegeModel.CAMPUS_SIZE_RANGES[criteria.campus_size]
+            if low is not None:
+                q = q.gte("university_summary->total_enrollment", low)
+            if high is not None:
+                q = q.lt("university_summary->total_enrollment", high)
         if criteria.has_disability_cultural_center is True:
-            q = q.eq("dcc", True)
+            q = q.or_(
+                "dcc.eq.true,accessibility_info->>has_disability_cultural_center.eq.true"
+            )
+        if criteria.has_deaf_culture_center is True:
+            q = q.eq("accessibility_info->>has_deaf_culture_center", "true")
+        if criteria.has_asl_program is True:
+            q = q.eq("accessibility_info->>has_asl_program", "true")
+        if criteria.has_disability_studies_program is True:
+            q = q.eq("accessibility_info->>has_disability_studies_program", "true")
+        if criteria.min_a11y > 0:
+            q = q.gte("a11y_overall", criteria.min_a11y)
         if criteria.min_safety > 0:
             q = q.gte("safety_overall", criteria.min_safety)
         if criteria.min_inclusivity > 0:
