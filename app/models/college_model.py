@@ -1,8 +1,36 @@
+import re
+
 from app.db import get_supabase, get_table_name, using_test_tables
 from typing import Any, Dict
 
 from app.lib.utils import get_pagination_range
 from app.schemas.college_schema import FilterCollegesRequest
+
+# Too common to help, and "in" or "at" would match the middle of other words
+SMALL_WORDS = {"a", "an", "and", "at", "for", "in", "of", "the"}
+
+
+def search_words(text: str) -> list[str]:
+    """The letters and numbers in a search. Leaving everything else out also
+    keeps anyone from adding their own conditions to the database filter."""
+    return re.findall(r"[^\W_]+", text[:200].lower())
+
+
+def search_rank(college: Dict[str, Any], words: list[str]) -> tuple:
+    """Sorts the closest matches first: the whole search in order, then its words"""
+    phrase = " ".join(words)
+    name = " ".join(search_words(college.get("name") or ""))
+    city = " ".join(search_words(college.get("city") or ""))
+    in_name = sum(f" {word}" in f" {name}" for word in words)
+    checks = [
+        name == phrase,
+        name.startswith(phrase),
+        f" {phrase}" in f" {name}",
+        city.startswith(phrase),
+        phrase in name,
+    ]
+    place = checks.index(True) if True in checks else len(checks)
+    return (place, -in_name, college.get("name") or "")
 
 
 class CollegeModel:
@@ -164,16 +192,27 @@ class CollegeModel:
 
     def search_colleges(self, query: str, limit: int = 10):
         supabase = get_supabase()
-        # Search for colleges that match the query in the name, city, or state fields.
-        # We use ilike for case-insensitive partial matching.
-        response = (
-            supabase.table(get_table_name("colleges"))
-            .select("*")
-            .or_(f"name.ilike.%{query}%,city.ilike.%{query}%,state.ilike.%{query}%")
-            .limit(limit)
-            .execute()
+        words = search_words(query)
+        # Every word has to be in the name, city or state, in any order, so that
+        # "washington seattle" finds University of Washington-Seattle Campus
+        needed = [w for w in words if w not in SMALL_WORDS] or words
+        if not needed:
+            return []
+        search = supabase.table(get_table_name("colleges")).select(
+            "slug, name, city, state"
         )
-        return response.data
+        for word in needed[:8]:
+            # "johns" also finds "John's"
+            if len(word) > 3 and word.endswith("s"):
+                word = word[:-1]
+            search = search.or_(
+                f"name.ilike.%{word}%,city.ilike.%{word}%,state.ilike.%{word}%"
+            )
+        found: list[Any] = search.order("name").limit(1000).execute().data or []
+        found.sort(key=lambda college: search_rank(college, words))
+        slugs = [college["slug"] for college in found[:limit]]
+        by_slug = {c["slug"]: c for c in self.get_colleges_by_slugs(slugs)}
+        return [by_slug[slug] for slug in slugs if slug in by_slug]
 
     def get_colleges_by_slugs(self, slugs: list[str]):
         """Get multiple colleges matching the provided list of slugs."""
