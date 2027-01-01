@@ -53,10 +53,47 @@ _SCORECARD_FIELDS = ",".join(
     ]
 )
 
-_ACS_FIELDS = (
-    "NAME,B03002_001E,B03002_003E,B03002_012E,B03002_006E,"
-    "B03002_004E,B03002_007E,B03002_005E,B03002_008E,B03002_009E"
-)
+_ACS_DIVERSITY_FIELDS = [
+    "NAME",
+    "B03002_001E",
+    "B03002_003E",
+    "B03002_012E",
+    "B03002_006E",
+    "B03002_004E",
+    "B03002_007E",
+    "B03002_005E",
+    "B03002_008E",
+    "B03002_009E",
+]
+
+# ACS Table B18102: Sex by Age by Hearing Difficulty (civilian noninstitutionalized)
+_ACS_DHH_FIELDS = [
+    "B18102_001E",  # Total population
+    # Male with hearing difficulty: <5, 5-17, 18-34, 35-64, 65-74, 75+
+    "B18102_004E",
+    "B18102_007E",
+    "B18102_010E",
+    "B18102_013E",
+    "B18102_016E",
+    "B18102_019E",
+    # Female with hearing difficulty: <5, 5-17, 18-34, 35-64, 65-74, 75+
+    "B18102_023E",
+    "B18102_026E",
+    "B18102_029E",
+    "B18102_032E",
+    "B18102_035E",
+    "B18102_038E",
+    # 18-34 cohort totals (Male, Female)
+    "B18102_009E",
+    "B18102_028E",
+    # 65+ cohort totals (Male 65-74, Male 75+, Female 65-74, Female 75+)
+    "B18102_015E",
+    "B18102_018E",
+    "B18102_034E",
+    "B18102_037E",
+]
+
+_ACS_FIELDS = ",".join([*_ACS_DIVERSITY_FIELDS, *_ACS_DHH_FIELDS])
 
 _RETRY_STATUSES = {429, 500, 502, 503, 504}
 
@@ -346,20 +383,87 @@ def geocode_coordinates(
     )
 
 
+def _safe_nonneg_int(raw: Optional[str]) -> Optional[int]:
+    """Parse a non-negative integer from a Census cell, rejecting null/sentinel values."""
+    if raw is None or raw == "":
+        return None
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        return None
+    return value if value >= 0 else None
+
+
+def parse_acs_dhh_row(
+    row: list[str], geographic_scope: str, geographic_name: str
+) -> Optional[Dict[str, Any]]:
+    """Parse the B18102 hearing-difficulty slice of an ACS 5-year row."""
+    offset = len(_ACS_DIVERSITY_FIELDS)
+    if len(row) < offset + len(_ACS_DHH_FIELDS):
+        return None
+
+    vals = [_safe_nonneg_int(row[offset + i]) for i in range(len(_ACS_DHH_FIELDS))]
+    total_pop = vals[0]
+    if total_pop is None or total_pop <= 0:
+        return None
+
+    # All 12 "with hearing difficulty" cells must be present to compute a valid total
+    male_dhh = vals[1:7]  # <5, 5-17, 18-34, 35-64, 65-74, 75+
+    female_dhh = vals[7:13]  # <5, 5-17, 18-34, 35-64, 65-74, 75+
+    if any(v is None for v in [*male_dhh, *female_dhh]):
+        return None
+
+    dhh_all = sum(v for v in [*male_dhh, *female_dhh] if v is not None)
+    dhh_under_65 = sum(v for v in [*male_dhh[:4], *female_dhh[:4]] if v is not None)
+    dhh_18_34 = (male_dhh[2] or 0) + (female_dhh[2] or 0)
+
+    result: Dict[str, Any] = {
+        "total_population": total_pop,
+        "dhh_count": dhh_all,
+        "dhh_percentage": round((dhh_all / total_pop) * 100, 2),
+        "under_65_dhh_count": dhh_under_65,
+        "young_adult_dhh_count": dhh_18_34,
+        "geographic_scope": geographic_scope,
+        "geographic_name": geographic_name,
+        "source": "US Census Bureau (ACS 5-Year Estimates, Table B18102)",
+    }
+
+    male_18_34, female_18_34 = vals[13], vals[14]
+    if male_18_34 is not None and female_18_34 is not None:
+        pop_18_34 = male_18_34 + female_18_34
+        if pop_18_34 > 0:
+            result["young_adult_population"] = pop_18_34
+            result["young_adult_dhh_percentage"] = round(
+                (dhh_18_34 / pop_18_34) * 100, 2
+            )
+
+    pop_65_plus_parts = vals[15:19]
+    if all(v is not None for v in pop_65_plus_parts):
+        pop_under_65 = total_pop - sum(v for v in pop_65_plus_parts if v is not None)
+        if pop_under_65 > 0:
+            result["under_65_population"] = pop_under_65
+            result["under_65_dhh_percentage"] = round(
+                (dhh_under_65 / pop_under_65) * 100, 2
+            )
+
+    return result
+
+
 def parse_acs_demographics_row(
     row: list[str], geographic_scope: str, geographic_name: str
 ) -> Optional[Dict[str, Any]]:
-    """Parse an ACS B03002 row into race/ethnicity percentages."""
+    """Parse an ACS B03002 (+ optional B18102) row into city demographics."""
     if len(row) < 10:
         return None
-    total_pop = int(row[1]) if row[1] else 0
+    total_pop = _safe_nonneg_int(row[1]) or 0
     if total_pop <= 0:
         return None
 
     def pct(raw: str) -> float:
-        return round((int(raw) / total_pop) * 100, 2) if raw else 0.0
+        val = _safe_nonneg_int(raw)
+        return round((val / total_pop) * 100, 2) if val is not None else 0.0
 
-    return {
+    parsed: Dict[str, Any] = {
         "white_percentage": pct(row[2]),
         "hispanic_percentage": pct(row[3]),
         "asian_percentage": pct(row[4]),
@@ -372,6 +476,10 @@ def parse_acs_demographics_row(
         "geographic_name": geographic_name,
         "source": "US Census Bureau (ACS 5-Year Estimates)",
     }
+    dhh = parse_acs_dhh_row(row, geographic_scope, geographic_name)
+    if dhh:
+        parsed["dhh_community"] = dhh
+    return parsed
 
 
 class CensusDemographics:
@@ -408,7 +516,11 @@ class CensusDemographics:
             return table
 
     def lookup(self, geo: GeoIdentifiers) -> Optional[Dict[str, Any]]:
-        """Return place demographics, or the county's if there are none."""
+        """Return place demographics, or the county's if there are none.
+
+        If a place has diversity data but no B18102 DHH data, falls back to the
+        county's B18102 row for `dhh_community`.
+        """
         areas = [("county", geo.county_fips[-3:])]
         if geo.place_fips:
             areas.insert(0, ("place", geo.place_fips))
@@ -417,5 +529,15 @@ class CensusDemographics:
             if row:
                 parsed = parse_acs_demographics_row(row, scope, row[0])
                 if parsed:
+                    if "dhh_community" not in parsed and scope == "place":
+                        county_row = self._table(geo.state_fips, "county").get(
+                            geo.county_fips[-3:]
+                        )
+                        if county_row:
+                            county_dhh = parse_acs_dhh_row(
+                                county_row, "county", county_row[0]
+                            )
+                            if county_dhh:
+                                parsed["dhh_community"] = county_dhh
                     return parsed
         return None
