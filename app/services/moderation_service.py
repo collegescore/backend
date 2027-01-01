@@ -2,6 +2,8 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List
 
 from app.models.review_model import ReviewModel
+from app.schemas.admin_schema import ApprovalDecision
+from app.services.review_service import ReviewService
 
 # Each written answer: the column that shows it, and the columns with its text
 WRITTEN_ANSWERS = {
@@ -28,15 +30,20 @@ class ModerationService:
         return [review for review in reviews if review["answers"]]
 
     @staticmethod
-    def decide(review_id: str, show: List[str], admin_id: str) -> None:
-        """Show the answers in `show`, and hide the review's other written answers."""
+    def decide(review_id: str, decision: ApprovalDecision, admin_id: str) -> None:
+        """Show the chosen answers and hide the others. With none, reject the review."""
         changes: Dict[str, Any] = {
-            column: answer in show for answer, (column, _) in WRITTEN_ANSWERS.items()
+            column: answer in decision.show
+            for answer, (column, _) in WRITTEN_ANSWERS.items()
         }
         changes["reviewed_by_mod"] = True
         changes["moderated_at"] = datetime.now(timezone.utc).isoformat()
         changes["moderated_by"] = admin_id
-        ReviewModel().update_review(review_id, changes)
+        changes["rejected"] = not decision.show
+        changes["hidden_reason"] = decision.reason
+        changes["hidden_note"] = decision.note
+        review = ReviewModel().update_review(review_id, changes)
+        ReviewService.refresh_college_scores(review["college_slug"])
 
     @staticmethod
     def _format(row: Dict[str, Any]) -> Dict[str, Any]:
@@ -53,4 +60,6 @@ class ModerationService:
             "created_at": row.get("created_at"),
             "relationship": row.get("relationship_to_university"),
             "answers": answers,
+            "reason": row.get("hidden_reason"),
+            "note": row.get("hidden_note"),
         }

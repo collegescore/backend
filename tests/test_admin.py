@@ -5,7 +5,9 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.models.admin_model import AdminModel
+from app.models.college_model import CollegeModel
 from app.models.review_model import ReviewModel
+from app.services.review_service import ReviewService
 from app.utils.auth import get_current_user_id
 
 client = TestClient(app)
@@ -66,9 +68,12 @@ def test_lists_written_answers_without_who_wrote_them(sign_in, monkeypatch):
 
 def test_shows_only_the_approved_answers(sign_in, monkeypatch):
     saved = {}
+    refreshed = []
+    monkeypatch.setattr(ReviewService, "refresh_college_scores", refreshed.append)
 
     def update(self, review_id, changes):
         saved.update(changes, id=review_id)
+        return ROW
 
     monkeypatch.setattr(ReviewModel, "update_review", update)
     sign_in(ADMIN)
@@ -80,7 +85,11 @@ def test_shows_only_the_approved_answers(sign_in, monkeypatch):
     hidden = {k for k, v in saved.items() if k.startswith("show_") and not v}
     assert shown == {"show_experience"} and len(hidden) == 5
     assert saved["id"] == REVIEW and saved["moderated_by"] == ADMIN
-    assert saved["reviewed_by_mod"] is True
+    assert saved["reviewed_by_mod"] is True and saved["rejected"] is False
+    # Publishing nothing rejects the whole review, and its ratings stop counting
+    assert client.post(url, json={"show": []}).status_code == 204
+    assert saved["rejected"] is True
+    assert refreshed == ["example", "example"]
 
 
 def test_a_missing_review_is_not_found(sign_in, monkeypatch):
@@ -91,3 +100,45 @@ def test_a_missing_review_is_not_found(sign_in, monkeypatch):
     sign_in(ADMIN)
     response = client.post(f"/v0/admin/reviews/{REVIEW}", json={"show": []})
     assert response.status_code == 404
+
+
+def test_records_why_answers_are_hidden(sign_in, monkeypatch):
+    saved = []
+    monkeypatch.setattr(
+        ReviewModel,
+        "update_review",
+        lambda self, review_id, changes: saved.append(changes) or ROW,
+    )
+    monkeypatch.setattr(ReviewService, "refresh_college_scores", lambda slug: None)
+    sign_in(ADMIN)
+
+    def decide(**decision):
+        url = f"/v0/admin/reviews/{REVIEW}"
+        return client.post(url, json={"show": [], **decision}).status_code
+
+    assert decide(reason="test", note="ignored") == 204
+    assert decide(reason="other", note=" Names a student ") == 204
+    assert decide(reason="other", note=" ") == 422
+    assert decide(reason="boring") == 422
+    # Publishing everything later clears an old reason
+    assert decide() == 204
+    assert [(c["hidden_reason"], c["hidden_note"]) for c in saved] == [
+        ("test", None),
+        ("other", "Names a student"),
+        (None, None),
+    ]
+
+
+def test_scores_are_cleared_when_every_review_is_rejected(monkeypatch):
+    def no_rows(self, slug):
+        raise ValueError("No ratings found for this college")
+
+    saved = {}
+    monkeypatch.setattr(ReviewModel, "get_ratings_rows", no_rows)
+    monkeypatch.setattr(ReviewModel, "get_num_reviews", lambda self, slug: 0)
+    monkeypatch.setattr(
+        CollegeModel, "update_college", lambda self, slug, data: saved.update(data)
+    )
+    ReviewService.refresh_college_scores("example")
+    assert saved.pop("num_reviews") == 0
+    assert len(saved) == 4 and not any(saved.values())

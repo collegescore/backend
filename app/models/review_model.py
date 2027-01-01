@@ -37,6 +37,7 @@ class ReviewModel:
             supabase.table(get_table_name("reviews"))
             .select("*")
             .eq("college_slug", criteria.college_slug)
+            .eq("rejected", False)
             .range(start_index, stop_index)
             .execute()
         )
@@ -64,6 +65,7 @@ class ReviewModel:
                 "category_ratings"
             )
             .eq("college_slug", college_slug)
+            .eq("rejected", False)
             .execute()
         )
         if not response.data:
@@ -77,6 +79,7 @@ class ReviewModel:
             supabase.table(get_table_name("reviews"))
             .select("id", count="exact", head=True)
             .eq("college_slug", college_slug)
+            .eq("rejected", False)
             .execute()
         )
         return response.count
@@ -105,3 +108,4 @@ class ReviewModel:
         )
         if not response.data:
             raise ValueError("Review not found")
+        return response.data[0]

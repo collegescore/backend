@@ -170,27 +170,28 @@ class ReviewService:
             review_submitted.get("id") if isinstance(review_submitted, dict) else None
         )
 
-        # Update college's average ratings based on latest reviews
-        ratings_rows = ReviewModel().get_ratings_rows(college_slug)
-        avg_scores = ReviewService._calculate_avg_scores(ratings_rows)
-        category_averages = ReviewService._calculate_category_rating_averages(
-            ratings_rows
-        )
-        num_reviews = ReviewService.get_num_reviews(college_slug)
-        college_update: Dict[str, Any] = {
-            "safety_overall": avg_scores.get("safety_overall"),
-            "inclusivity_overall": avg_scores.get("inclusivity_overall"),
-            "a11y_overall": avg_scores.get("a11y_overall"),
-            "num_reviews": num_reviews,
-        }
-        if category_averages:
-            college_update["category_rating_averages"] = category_averages
-        CollegeModel().update_college(college_slug, college_update)
+        ReviewService.refresh_college_scores(college_slug)
 
         return {
             "message": "Review submitted successfully",
             "id": review_id,
         }
+
+    @staticmethod
+    def refresh_college_scores(college_slug: str) -> None:
+        """Work out a college's averages again, without rejected reviews"""
+        try:
+            ratings_rows = ReviewModel().get_ratings_rows(college_slug)
+        except ValueError:
+            ratings_rows = []  # Every review was rejected
+        college_update: Dict[str, Any] = {
+            **ReviewService._calculate_avg_scores(ratings_rows),
+            "num_reviews": ReviewService.get_num_reviews(college_slug),
+            "category_rating_averages": (
+                ReviewService._calculate_category_rating_averages(ratings_rows) or None
+            ),
+        }
+        CollegeModel().update_college(college_slug, college_update)
 
     @staticmethod
     def get_reviews_by_college(criteria: ReviewRequest):

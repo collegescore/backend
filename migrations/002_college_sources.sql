@@ -5,7 +5,7 @@
 -- reads, so the site itself does not change.
 --
 -- Applies to both the production tables and the test_ tables, and is safe to run
--- again. It copies existing data into the new tables and does not change `colleges`.
+-- again until migration 004. It copies existing data into the new tables and does not change `colleges`.
 --
 --   college_scorecard  College Scorecard      -> university_summary
 --   college_census     Census city diversity  -> accessibility_info.city_overview.diversity
@@ -13,6 +13,14 @@
 --   college_manual     Entered by people      -> accessibility_info (wins over CeDaR)
 
 BEGIN;
+
+DO $$
+BEGIN
+  -- It would undo part of migration 004, and mistake college updates for our own
+  IF to_regclass('public.college_updates') IS NOT NULL THEN
+    RAISE EXCEPTION 'Migration 004 has been run, so do not run 002 again';
+  END IF;
+END $$;
 
 -- ============================================================================
 -- 1. Tables. Only the backend's secret key can use them: row level security is on

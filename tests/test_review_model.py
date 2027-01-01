@@ -83,7 +83,7 @@ def test_get_reviews_by_college_pagination_range_uses_start_and_limit(monkeypatc
 
     class FakeQuery:
         def __init__(self):
-            self.eq_args = None
+            self.eq_args = {}
             self.range_args = None
 
         def select(self, *_args, **_kwargs):
@@ -91,7 +91,7 @@ def test_get_reviews_by_college_pagination_range_uses_start_and_limit(monkeypatc
 
         def eq(self, column, value):
             # Capture the filter call: `.eq("college_slug", criteria.college_slug)`.
-            self.eq_args = (column, value)
+            self.eq_args[column] = value
             return self
 
         def range(self, start, stop):
@@ -120,7 +120,10 @@ def test_get_reviews_by_college_pagination_range_uses_start_and_limit(monkeypatc
     result = ReviewModel().get_reviews_by_college(criteria)
 
     # Verify pagination wired correctly.
-    assert fake_supabase.query.eq_args == ("college_slug", "state-university")
+    assert fake_supabase.query.eq_args == {
+        "college_slug": "state-university",
+        "rejected": False,
+    }
     # page=3, limit=3 -> start=(3*3)-3=6, stop=6+3-1=8
     assert fake_supabase.query.range_args == (6, 8)
     assert result == [{"id": "r1"}]
@@ -131,7 +134,7 @@ def test_get_num_reviews_filters_by_slug_and_returns_count(monkeypatch):
         def __init__(self):
             self.select_args = None
             self.select_kwargs = None
-            self.eq_args = None
+            self.eq_args = {}
 
         def select(self, *args, **kwargs):
             self.select_args = args
@@ -139,7 +142,7 @@ def test_get_num_reviews_filters_by_slug_and_returns_count(monkeypatch):
             return self
 
         def eq(self, column, value):
-            self.eq_args = (column, value)
+            self.eq_args[column] = value
             return self
 
         def execute(self):
@@ -162,7 +165,10 @@ def test_get_num_reviews_filters_by_slug_and_returns_count(monkeypatch):
     assert fake_supabase.table_name == get_table_name("reviews")
     assert fake_supabase.query.select_args == ("id",)
     assert fake_supabase.query.select_kwargs == {"count": "exact", "head": True}
-    assert fake_supabase.query.eq_args == ("college_slug", "state-university")
+    assert fake_supabase.query.eq_args == {
+        "college_slug": "state-university",
+        "rejected": False,
+    }
     assert result == 7
 
 
