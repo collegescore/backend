@@ -30,3 +30,11 @@ College staff ask for access at `/colleges/<slug>/edit`, and administrators deci
 `/admin/colleges`. Run migrations 004 and 005 before deploying this. Each
 update is a new row in `college_updates`, and the site shows the latest. Undoing one
 adds another row, so nothing is ever erased.
+
+## Accessibility & Contributing
+
+College Score aims for **WCAG 2.2 Level AA** across the platform and follows the
+[Open Source Accessibility Framework](https://github.com/open-source-accessibility/open-source-accessibility-framework).
+
+- Read [ACCESSIBILITY.md](ACCESSIBILITY.md) for backend accessibility expectations (plain-language API errors, structured accessibility data, and accessible docs) and how to report barriers.
+- Before opening a pull request, run `black --check .`, `mypy .`, and `pytest tests/ -v`, and complete the PR checklist.
