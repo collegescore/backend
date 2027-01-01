@@ -68,8 +68,12 @@ def test_lists_written_answers_without_who_wrote_them(sign_in, monkeypatch):
 
 def test_shows_only_the_approved_answers(sign_in, monkeypatch):
     saved = {}
-    refreshed = []
-    monkeypatch.setattr(ReviewService, "refresh_college_scores", refreshed.append)
+    queued = []
+    monkeypatch.setattr(
+        ReviewService,
+        "record_college_review_change",
+        lambda slug, force=False: queued.append(slug) or False,
+    )
 
     def update(self, review_id, changes):
         saved.update(changes, id=review_id)
@@ -86,10 +90,11 @@ def test_shows_only_the_approved_answers(sign_in, monkeypatch):
     assert shown == {"show_experience"} and len(hidden) == 5
     assert saved["id"] == REVIEW and saved["moderated_by"] == ADMIN
     assert saved["reviewed_by_mod"] is True and saved["rejected"] is False
-    # Publishing nothing rejects the whole review, and its ratings stop counting
+    assert queued == []
+    # Publishing nothing rejects the whole review and queues a batched refresh
     assert client.post(url, json={"show": []}).status_code == 204
     assert saved["rejected"] is True
-    assert refreshed == ["example", "example"]
+    assert queued == ["example"]
 
 
 def test_a_missing_review_is_not_found(sign_in, monkeypatch):
@@ -109,7 +114,11 @@ def test_records_why_answers_are_hidden(sign_in, monkeypatch):
         "update_review",
         lambda self, review_id, changes: saved.append(changes) or ROW,
     )
-    monkeypatch.setattr(ReviewService, "refresh_college_scores", lambda slug: None)
+    monkeypatch.setattr(
+        ReviewService,
+        "record_college_review_change",
+        lambda slug, force=False: False,
+    )
     sign_in(ADMIN)
 
     def decide(**decision):
@@ -140,5 +149,11 @@ def test_scores_are_cleared_when_every_review_is_rejected(monkeypatch):
         CollegeModel, "update_college", lambda self, slug, data: saved.update(data)
     )
     ReviewService.refresh_college_scores("example")
-    assert saved.pop("num_reviews") == 0
-    assert len(saved) == 4 and not any(saved.values())
+    assert saved["num_reviews"] == 0
+    assert saved["safety_overall"] is None
+    assert saved["inclusivity_overall"] is None
+    assert saved["a11y_overall"] is None
+    assert saved["category_rating_averages"] is None
+    assert saved["identity_summary"] is None
+    assert saved["pending_review_updates"] == 0
+    assert isinstance(saved["last_aggregated_at"], str)

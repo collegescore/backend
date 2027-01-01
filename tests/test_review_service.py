@@ -100,6 +100,11 @@ def test_submit_review_returns_success_message(monkeypatch):
         college_model.CollegeModel, "get_college_by_slug", fake_get_college_by_slug
     )
     monkeypatch.setattr(
+        college_model.CollegeModel,
+        "increment_pending_updates",
+        lambda self, slug: {"pending_review_updates": 1, "last_aggregated_at": None},
+    )
+    monkeypatch.setattr(
         review_model.ReviewModel, "get_ratings_rows", fake_get_ratings_rows
     )
     monkeypatch.setattr(
@@ -138,6 +143,11 @@ def test_submit_review_injects_user_id(monkeypatch):
         lambda s, slug: {"slug": slug},
     )
     monkeypatch.setattr(
+        college_model.CollegeModel,
+        "increment_pending_updates",
+        lambda s, slug: {"pending_review_updates": 1, "last_aggregated_at": None},
+    )
+    monkeypatch.setattr(
         review_model.ReviewModel, "get_ratings_rows", lambda s, slug: []
     )
     monkeypatch.setattr(review_model.ReviewModel, "get_num_reviews", lambda s, slug: 1)
@@ -169,9 +179,7 @@ def test_submit_review_fails_without_user_id():
 
 
 def test_get_reviews_by_college_formats_reviews(monkeypatch):
-    monkeypatch.setenv("EXPOSE_REVIEW_IDENTITIES", "true")
-
-    def fake_get_reviews_by_college(self, criteria):
+    def fake_get_reviews_by_college(self, criteria, published_before=None):
         return [
             {
                 "id": "11111111-1111-1111-1111-111111111111",
@@ -191,35 +199,22 @@ def test_get_reviews_by_college_formats_reviews(monkeypatch):
             }
         ]
 
-    def fake_get_ratings_rows(self, slug):
-        return [
-            {
-                "campus_safety": 4,
-                "peer_inclusivity": 4,
-                "institution_inclusivity": 3,
-                "student_language": 5,
-                "staff_language": 4,
-                "disability_community_access": 3,
-                "accommodations_reliability": 4,
-                "campus_accessibility": 5,
-            },
-            {
-                "campus_safety": 3,
-                "peer_inclusivity": 3,
-                "institution_inclusivity": 3,
-                "student_language": 3,
-                "staff_language": 3,
-                "disability_community_access": 3,
-                "accommodations_reliability": 3,
-                "campus_accessibility": 3,
-            },
-        ]
-
+    monkeypatch.setattr(
+        college_model.CollegeModel,
+        "get_college_by_slug",
+        lambda self, slug: {
+            "slug": slug,
+            "num_reviews": 25,
+            "last_aggregated_at": "2024-02-01T00:00:00+00:00",
+        },
+    )
     monkeypatch.setattr(
         review_model.ReviewModel, "get_reviews_by_college", fake_get_reviews_by_college
     )
     monkeypatch.setattr(
-        review_model.ReviewModel, "get_ratings_rows", fake_get_ratings_rows
+        review_model.ReviewModel,
+        "get_role_counts",
+        lambda self, slug, published_before=None: {},
     )
 
     result = ReviewService.get_reviews_by_college(
@@ -229,24 +224,23 @@ def test_get_reviews_by_college_formats_reviews(monkeypatch):
     assert len(result) == 1
     review = result[0]
     assert review["college_slug"] == "state-university"
-    assert review["review_date"] == "2024-01-01"
+    assert review["review_date"] == "2024-01"
     assert review["share_accommodations_text"] == "Some accommodations"
     assert review["share_challenges_text"] == "Some challenge"
     assert review["share_positive_text"] == "Some positive"
     assert review["share_groups_text"] == "Some groups"
-    assert review["identities"] == [
-        "Lesbian",
-        "Transgender",
-        "Black",
-        "Asian",
-        "ADHD",
-    ]
+    # Individual reviews never expose identities or individual ratings
+    assert review["identities"] == []
+    assert review["reviewer_context"] is None
+    assert review["ratings"] == {
+        "a11y_overall": None,
+        "safety_overall": None,
+        "inclusivity_overall": None,
+    }
 
 
 def test_get_reviews_by_college_hides_private_sections(monkeypatch):
-    monkeypatch.setenv("EXPOSE_REVIEW_IDENTITIES", "true")
-
-    def fake_get_reviews_by_college(self, criteria):
+    def fake_get_reviews_by_college(self, criteria, published_before=None):
         return [
             {
                 "id": "22222222-2222-2222-2222-222222222222",
@@ -266,25 +260,22 @@ def test_get_reviews_by_college_hides_private_sections(monkeypatch):
             }
         ]
 
-    def fake_get_ratings_rows(self, slug):
-        return [
-            {
-                "campus_safety": 2,
-                "peer_inclusivity": 2,
-                "institution_inclusivity": 2,
-                "student_language": 2,
-                "staff_language": 2,
-                "disability_community_access": 2,
-                "accommodations_reliability": 2,
-                "campus_accessibility": 2,
-            }
-        ]
-
+    monkeypatch.setattr(
+        college_model.CollegeModel,
+        "get_college_by_slug",
+        lambda self, slug: {
+            "slug": slug,
+            "num_reviews": 25,
+            "last_aggregated_at": "2024-02-01T00:00:00+00:00",
+        },
+    )
     monkeypatch.setattr(
         review_model.ReviewModel, "get_reviews_by_college", fake_get_reviews_by_college
     )
     monkeypatch.setattr(
-        review_model.ReviewModel, "get_ratings_rows", fake_get_ratings_rows
+        review_model.ReviewModel,
+        "get_role_counts",
+        lambda self, slug, published_before=None: {},
     )
 
     result = ReviewService.get_reviews_by_college(
@@ -293,7 +284,7 @@ def test_get_reviews_by_college_hides_private_sections(monkeypatch):
 
     assert len(result) == 1
     review = result[0]
-    assert review["review_date"] == "2024-01-02"
+    assert review["review_date"] == "2024-01"
     assert review["share_accommodations_text"] == ""
     assert review["share_challenges_text"] == ""
     assert review["share_positive_text"] == ""
@@ -301,10 +292,8 @@ def test_get_reviews_by_college_hides_private_sections(monkeypatch):
     assert review["identities"] == []
 
 
-def test_get_reviews_by_college_hides_identities_when_flag_disabled(monkeypatch):
-    monkeypatch.setenv("EXPOSE_REVIEW_IDENTITIES", "false")
-
-    def fake_get_reviews_by_college(self, criteria):
+def test_get_reviews_by_college_never_exposes_individual_identities(monkeypatch):
+    def fake_get_reviews_by_college(self, criteria, published_before=None):
         return [
             {
                 "id": "44444444-4444-4444-4444-444444444444",
@@ -321,28 +310,26 @@ def test_get_reviews_by_college_hides_identities_when_flag_disabled(monkeypatch)
                 "lgbtq_identity": ["Lesbian"],
                 "poc_identity": ["Black"],
                 "disability_identity": ["ADHD"],
+                "share_identities": True,
             }
         ]
 
-    def fake_get_ratings_rows(self, slug):
-        return [
-            {
-                "campus_safety": 3,
-                "peer_inclusivity": 3,
-                "institution_inclusivity": 3,
-                "student_language": 3,
-                "staff_language": 3,
-                "disability_community_access": 3,
-                "accommodations_reliability": 3,
-                "campus_accessibility": 3,
-            }
-        ]
-
+    monkeypatch.setattr(
+        college_model.CollegeModel,
+        "get_college_by_slug",
+        lambda self, slug: {
+            "slug": slug,
+            "num_reviews": 25,
+            "last_aggregated_at": "2024-02-01T00:00:00+00:00",
+        },
+    )
     monkeypatch.setattr(
         review_model.ReviewModel, "get_reviews_by_college", fake_get_reviews_by_college
     )
     monkeypatch.setattr(
-        review_model.ReviewModel, "get_ratings_rows", fake_get_ratings_rows
+        review_model.ReviewModel,
+        "get_role_counts",
+        lambda self, slug, published_before=None: {},
     )
 
     result = ReviewService.get_reviews_by_college(
@@ -406,12 +393,19 @@ def test_calculate_avg_scores_direct_ratings():
 
 
 def test_experience_text_gated_by_show_experience(monkeypatch):
-    monkeypatch.setenv("EXPOSE_REVIEW_IDENTITIES", "false")
-
+    monkeypatch.setattr(
+        college_model.CollegeModel,
+        "get_college_by_slug",
+        lambda self, slug: {
+            "slug": slug,
+            "num_reviews": 15,
+            "last_aggregated_at": "2026-02-01T00:00:00+00:00",
+        },
+    )
     monkeypatch.setattr(
         review_model.ReviewModel,
         "get_reviews_by_college",
-        lambda self, criteria: [
+        lambda self, criteria, published_before=None: [
             {
                 "id": "55555555-5555-5555-5555-555555555555",
                 "college_slug": "uw-seattle",
@@ -436,7 +430,9 @@ def test_experience_text_gated_by_show_experience(monkeypatch):
         ],
     )
     monkeypatch.setattr(
-        review_model.ReviewModel, "get_ratings_rows", lambda self, slug: []
+        review_model.ReviewModel,
+        "get_role_counts",
+        lambda self, slug, published_before=None: {},
     )
 
     result = ReviewService.get_reviews_by_college(
@@ -464,11 +460,20 @@ def test_sanitize_rejects_malformed_category_ratings_string():
         ReviewService._sanitize_review_data(bad_value)
 
 
-def test_get_reviews_handles_malformed_category_ratings_without_crashing(monkeypatch):
+def test_get_reviews_omits_category_ratings_on_public_cards(monkeypatch):
+    monkeypatch.setattr(
+        college_model.CollegeModel,
+        "get_college_by_slug",
+        lambda self, slug: {
+            "slug": slug,
+            "num_reviews": 15,
+            "last_aggregated_at": "2026-02-01T00:00:00+00:00",
+        },
+    )
     monkeypatch.setattr(
         review_model.ReviewModel,
         "get_reviews_by_college",
-        lambda self, criteria: [
+        lambda self, criteria, published_before=None: [
             {
                 "id": "77777777-7777-7777-7777-777777777777",
                 "college_slug": "uw-seattle",
@@ -482,13 +487,15 @@ def test_get_reviews_handles_malformed_category_ratings_without_crashing(monkeyp
         ],
     )
     monkeypatch.setattr(
-        review_model.ReviewModel, "get_ratings_rows", lambda self, slug: []
+        review_model.ReviewModel,
+        "get_role_counts",
+        lambda self, slug, published_before=None: {},
     )
 
     result = ReviewService.get_reviews_by_college(
         ReviewRequest(college_slug="uw-seattle")
     )
-    assert result[0]["category_ratings"] == {"disability_services": 4.0}
+    assert result[0]["category_ratings"] is None
 
 
 def test_sanitize_rejects_unallowed_topics_relationship_and_category_keys():
@@ -520,14 +527,20 @@ def test_sanitize_rejects_unallowed_topics_relationship_and_category_keys():
         )
 
 
-def test_free_text_identities_require_show_identity_text_even_when_flag_enabled(
-    monkeypatch,
-):
-    monkeypatch.setenv("EXPOSE_REVIEW_IDENTITIES", "true")
+def test_public_reviews_strip_unallowed_fields_and_identities(monkeypatch):
+    monkeypatch.setattr(
+        college_model.CollegeModel,
+        "get_college_by_slug",
+        lambda self, slug: {
+            "slug": slug,
+            "num_reviews": 25,
+            "last_aggregated_at": "2026-02-01T00:00:00+00:00",
+        },
+    )
     monkeypatch.setattr(
         review_model.ReviewModel,
         "get_reviews_by_college",
-        lambda self, criteria: [
+        lambda self, criteria, published_before=None: [
             {
                 "id": "88888888-8888-8888-8888-888888888888",
                 "college_slug": "uw-seattle",
@@ -539,51 +552,42 @@ def test_free_text_identities_require_show_identity_text_even_when_flag_enabled(
                 "race_ethnicity_text": "Unmoderated self-description",
                 "disability_identity": "Unmoderated disability text",
                 "lgbtq_identity": "Unmoderated lgbtq text",
-                "show_identity_text": False,
-            },
-            {
-                "id": "99999999-9999-9999-9999-999999999999",
-                "college_slug": "uw-seattle",
-                "created_at": "2026-01-14T00:00:00+00:00",
-                "race_ethnicity_text": "Approved self-description",
-                "disability_identity": "Deaf",
-                "lgbtq_identity": "Bisexual",
                 "show_identity_text": True,
+                "share_identities": True,
             },
         ],
     )
     monkeypatch.setattr(
-        review_model.ReviewModel, "get_ratings_rows", lambda self, slug: []
+        review_model.ReviewModel,
+        "get_role_counts",
+        lambda self, slug, published_before=None: {},
     )
 
     result = ReviewService.get_reviews_by_college(
         ReviewRequest(college_slug="uw-seattle")
     )
 
-    # First review: unallowed values stripped, free-text identities hidden
     assert result[0]["relationship_to_university"] is None
     assert result[0]["topics"] == ["Housing"]
-    assert result[0]["category_ratings"] == {"disability_services": 4.0}
-    assert result[0]["reviewer_context"]["race_ethnicity"] == "Asian"
-    assert result[0]["reviewer_context"]["race_ethnicity_text"] is None
-    assert result[0]["reviewer_context"]["disability_identity"] is None
-    assert result[0]["reviewer_context"]["lgbtq_identity"] is None
+    assert result[0]["category_ratings"] is None
+    assert result[0]["reviewer_context"] is None
     assert result[0]["identities"] == []
 
-    # Second review: approved free-text identities shown
-    assert (
-        result[1]["reviewer_context"]["race_ethnicity_text"]
-        == "Approved self-description"
+
+def test_public_review_omits_individual_ratings_to_prevent_subtraction(monkeypatch):
+    monkeypatch.setattr(
+        college_model.CollegeModel,
+        "get_college_by_slug",
+        lambda self, slug: {
+            "slug": slug,
+            "num_reviews": 15,
+            "last_aggregated_at": "2026-02-01T00:00:00+00:00",
+        },
     )
-    assert result[1]["reviewer_context"]["disability_identity"] == "Deaf"
-    assert result[1]["reviewer_context"]["lgbtq_identity"] == "Bisexual"
-
-
-def test_legacy_review_uses_own_ratings_not_college_average(monkeypatch):
     monkeypatch.setattr(
         review_model.ReviewModel,
         "get_reviews_by_college",
-        lambda self, criteria: [
+        lambda self, criteria, published_before=None: [
             {
                 "id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
                 "college_slug": "uw-seattle",
@@ -595,13 +599,19 @@ def test_legacy_review_uses_own_ratings_not_college_average(monkeypatch):
             }
         ],
     )
-    # Even if another reviewer gave 5s, this review must show its own 1/2/3 scores
+    monkeypatch.setattr(
+        review_model.ReviewModel,
+        "get_role_counts",
+        lambda self, slug, published_before=None: {},
+    )
     result = ReviewService.get_reviews_by_college(
         ReviewRequest(college_slug="uw-seattle")
     )
-    assert result[0]["ratings"]["safety_overall"] == pytest.approx(1.0)
-    assert result[0]["ratings"]["inclusivity_overall"] == pytest.approx(2.0)
-    assert result[0]["ratings"]["a11y_overall"] == pytest.approx(3.0)
+    assert result[0]["ratings"] == {
+        "a11y_overall": None,
+        "safety_overall": None,
+        "inclusivity_overall": None,
+    }
 
 
 def test_calculate_category_rating_averages():

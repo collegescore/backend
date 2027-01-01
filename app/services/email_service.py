@@ -1,3 +1,4 @@
+from typing import Optional
 from app.models.email_model import EmailModel
 import re
 
@@ -5,7 +6,7 @@ import re
 class EmailService:
 
     @staticmethod
-    def add_email(email: str):
+    def add_email(email: str, target_college: Optional[str] = None):
         if not EmailService._validate_email(email):
             raise ValueError("Invalid email")
 
@@ -13,7 +14,15 @@ class EmailService:
         if EmailModel().email_exists(email):
             raise ValueError("Email already exists")
 
+        clean_college = (
+            target_college.strip()[:200]
+            if isinstance(target_college, str) and target_college.strip()
+            else None
+        )
+
         # return result of inserting email to db
+        if clean_college is not None:
+            return EmailModel().insert_email(email, target_college=clean_college)
         return EmailModel().insert_email(email)
 
     @staticmethod

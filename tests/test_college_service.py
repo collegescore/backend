@@ -24,7 +24,7 @@ MOCK_RAW_DATA = [
         "state": "NY",
         "a11y_overall": None,  # Testing how we handle Nulls
         "safety_overall": 3.0,
-        "num_reviews": 0,
+        "num_reviews": 12,
         # inclusivity_overall missing entirely
     },
 ]
@@ -126,6 +126,7 @@ def test_search_colleges_formatting(monkeypatch):
             "a11y_overall": 4.0,
             "safety_overall": 4.0,
             "inclusivity_overall": 4.0,
+            "num_reviews": 12,
         }
     ]
 
@@ -180,6 +181,7 @@ def test_compare_colleges_preserves_order_and_deduplicates(monkeypatch):
                 "city": "Seattle",
                 "state": "WA",
                 "a11y_overall": 4.0,
+                "num_reviews": 15,
             },
             {
                 "slug": "stanford",
@@ -187,6 +189,7 @@ def test_compare_colleges_preserves_order_and_deduplicates(monkeypatch):
                 "city": "Stanford",
                 "state": "CA",
                 "a11y_overall": 4.8,
+                "num_reviews": 15,
             },
         ]
 

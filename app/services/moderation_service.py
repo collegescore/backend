@@ -43,7 +43,9 @@ class ModerationService:
         changes["hidden_reason"] = decision.reason
         changes["hidden_note"] = decision.note
         review = ReviewModel().update_review(review_id, changes)
-        ReviewService.refresh_college_scores(review["college_slug"])
+        # Queue a batched refresh when a review is rejected so moderation cannot bypass batching
+        if changes["rejected"]:
+            ReviewService.record_college_review_change(review["college_slug"])
 
     @staticmethod
     def _format(row: Dict[str, Any]) -> Dict[str, Any]:

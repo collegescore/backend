@@ -4,6 +4,11 @@ from typing import Any, Dict
 
 from app.models.college_access_model import CollegeAccessModel
 from app.models.college_model import CollegeModel
+from app.privacy import (
+    get_min_reviews_for_category,
+    get_min_reviews_for_identity_group,
+    get_min_reviews_for_scores,
+)
 from app.schemas.college_schema import FilterCollegesRequest
 
 logger = logging.getLogger(__name__)
@@ -38,15 +43,22 @@ class CollegeService:
             return None
         formatted = CollegeService._format_college(college)
         # Compute category_rating_averages dynamically if not cached on the college row
-        if not formatted.get("category_rating_averages"):
+        # Only expose when the college has reached the k-review privacy threshold
+        if formatted.get("scores_unlocked") and not formatted.get(
+            "category_rating_averages"
+        ):
             from app.models.review_model import ReviewModel
             from app.services.review_service import ReviewService
 
             try:
                 rows = ReviewModel().get_ratings_rows(slug)
                 cat_avgs = ReviewService._calculate_category_rating_averages(rows)
-                if cat_avgs:
-                    formatted["category_rating_averages"] = cat_avgs
+                min_cat = get_min_reviews_for_category()
+                gated_cats = {
+                    k: v for k, v in cat_avgs.items() if v.get("count", 0) >= min_cat
+                }
+                if gated_cats:
+                    formatted["category_rating_averages"] = gated_cats
             except ValueError:
                 pass
         formatted["sources"] = CollegeService._get_sources(slug)
@@ -111,16 +123,22 @@ class CollegeService:
         },
         num_reviews: 42}
         """
-        college["ratings"] = {
-            "a11y_overall": college.get("a11y_overall"),
-            "safety_overall": college.get("safety_overall"),
-            "inclusivity_overall": college.get("inclusivity_overall"),
-        }
+        min_scores = get_min_reviews_for_scores()
+        min_cat = get_min_reviews_for_category()
+        min_id_group = get_min_reviews_for_identity_group()
+        num_reviews = int(college.get("num_reviews") or 0)
+        scores_unlocked = num_reviews >= min_scores
+
+        college["min_reviews_required"] = min_scores
+        college["min_reviews_for_identity_group"] = min_id_group
+        college["scores_unlocked"] = scores_unlocked
+
         # Parse optional JSON-encoded metadata columns if stored as strings
         for json_field in (
             "accessibility_info",
             "university_summary",
             "category_rating_averages",
+            "identity_summary",
         ):
             raw_val = college.get(json_field)
             if isinstance(raw_val, str):
@@ -128,6 +146,52 @@ class CollegeService:
                     college[json_field] = json.loads(raw_val)
                 except json.JSONDecodeError:
                     college[json_field] = None
+
+        if scores_unlocked:
+            college["ratings"] = {
+                "a11y_overall": college.get("a11y_overall"),
+                "safety_overall": college.get("safety_overall"),
+                "inclusivity_overall": college.get("inclusivity_overall"),
+            }
+            cat_avgs = college.get("category_rating_averages")
+            if isinstance(cat_avgs, dict):
+                gated = {
+                    k: v
+                    for k, v in cat_avgs.items()
+                    if isinstance(v, dict) and (v.get("count") or 0) >= min_cat
+                }
+                college["category_rating_averages"] = gated or None
+
+            id_summary = college.get("identity_summary")
+            if isinstance(id_summary, dict):
+                gated_id: Dict[str, Any] = {}
+                for k, v in id_summary.items():
+                    if isinstance(v, int) and not isinstance(v, bool):
+                        if v >= min_id_group:
+                            gated_id[k] = v
+                    elif isinstance(v, dict):
+                        sub = {
+                            sk: sv
+                            for sk, sv in v.items()
+                            if isinstance(sv, int)
+                            and not isinstance(sv, bool)
+                            and sv >= min_id_group
+                        }
+                        if sub:
+                            gated_id[k] = sub
+                college["identity_summary"] = gated_id or None
+        else:
+            college["a11y_overall"] = None
+            college["safety_overall"] = None
+            college["inclusivity_overall"] = None
+            college["ratings"] = {
+                "a11y_overall": None,
+                "safety_overall": None,
+                "inclusivity_overall": None,
+            }
+            college["category_rating_averages"] = None
+            college["identity_summary"] = None
+
         return college
 
     @staticmethod
