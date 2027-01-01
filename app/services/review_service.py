@@ -106,6 +106,34 @@ class ReviewService:
 
     ALLOWED_IDENTITY_VISIBILITIES = {"public", "aggregates_only", "private"}
 
+    # Older ratings that still count towards a college's averages
+    LEGACY_RATING_COLUMNS = {
+        "campus_safety",
+        "peer_inclusivity",
+        "institution_inclusivity",
+        "student_language",
+        "staff_language",
+        "campus_accessibility",
+        "disability_community_access",
+        "accommodations_reliability",
+    }
+
+    # Answers in the reviewer's own words, and the most characters each can have
+    TEXT_LIMITS = {
+        "experience_text": 5000,
+        "share_accommodations": 5000,
+        "share_positive": 5000,
+        "share_challenges": 5000,
+        "share_community_groups": 5000,
+        "race_ethnicity_text": 500,
+        "disability_identity": 500,
+        "lgbtq_identity": 500,
+    }
+
+    # Anything else is a short value, such as a year or a list of choices
+    MAX_OTHER_LENGTH = 200
+    MAX_OTHER_ITEMS = 50
+
     # Columns allowed to be inserted into the database (both legacy and revised 4-step schema)
     ALLOWED_INSERT_COLUMNS = {
         "user_id",
@@ -163,13 +191,41 @@ class ReviewService:
     def _validate_rating(name: str, value: Any) -> Optional[float]:
         if value is None:
             return None
+        if isinstance(value, bool):
+            raise ValueError(f"Invalid rating value for {name}")
         try:
             num = float(value)
         except (TypeError, ValueError):
             raise ValueError(f"Invalid rating value for {name}")
-        if num < 1 or num > 5:
+        if not 1 <= num <= 5:  # Also refuses NaN
             raise ValueError(f"Rating for {name} must be between 1 and 5")
         return num
+
+    @staticmethod
+    def _validate_text(name: str, value: Any) -> Optional[str]:
+        """An answer in the reviewer's own words. Only text, so moderators see it."""
+        if value is None:
+            return None
+        if not isinstance(value, str):
+            raise ValueError(f"{name} must be text")
+        limit = ReviewService.TEXT_LIMITS[name]
+        if len(value) > limit:
+            raise ValueError(
+                f"{name} is too long: {len(value):,} characters. The limit is {limit:,}."
+            )
+        return value
+
+    @staticmethod
+    def _validate_other(name: str, value: Any) -> Any:
+        """Keep values that have no rule of their own small"""
+        items = value if isinstance(value, list) else [value]
+        if (
+            isinstance(value, dict)
+            or len(items) > ReviewService.MAX_OTHER_ITEMS
+            or any(len(str(item)) > ReviewService.MAX_OTHER_LENGTH for item in items)
+        ):
+            raise ValueError(f"Invalid value for {name}")
+        return value
 
     @staticmethod
     def submit_review(review: ReviewAnswers, user_id: str):
@@ -694,6 +750,14 @@ class ReviewService:
                 validated = ReviewService._validate_rating(key, value)
                 if validated is not None:
                     payload[key] = validated
+            elif key in ReviewService.LEGACY_RATING_COLUMNS:
+                # Saved as it was sent, because these columns may hold whole numbers
+                if ReviewService._validate_rating(key, value) is not None:
+                    payload[key] = value
+            elif key in ReviewService.TEXT_LIMITS:
+                text = ReviewService._validate_text(key, value)
+                if text is not None:
+                    payload[key] = text
             elif key == "category_ratings":
                 if value is None:
                     continue
@@ -811,7 +875,7 @@ class ReviewService:
                 else:
                     raise ValueError(f"Invalid share_identities: {value}")
             else:
-                payload[key] = value
+                payload[key] = ReviewService._validate_other(key, value)
 
         if category_ratings:
             payload["category_ratings"] = category_ratings

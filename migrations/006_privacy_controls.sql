@@ -1,5 +1,5 @@
 -- Migration 006: Privacy controls, per-review visibility, batched score refreshes,
--- direct-read lockdown (RLS), atomic pending-change counter, and cohort waitlist.
+-- direct-access lockdown (RLS), atomic pending-change counter, and cohort waitlist.
 -- Safe to run multiple times (uses IF NOT EXISTS and table-existence checks).
 -- Applies to both production tables and test_* tables.
 
@@ -76,6 +76,15 @@ BEGIN
         ADD COLUMN IF NOT EXISTS last_aggregated_at TIMESTAMPTZ,
         ADD COLUMN IF NOT EXISTS identity_summary JSONB
     $sql$, tbl);
+
+    -- The site reads colleges only through the backend. Direct reads would show the
+    -- counters above, and scores that are still below the review threshold.
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', tbl);
+    EXECUTE format(
+      'REVOKE ALL ON public.%I FROM PUBLIC, anon, authenticated',
+      tbl
+    );
+    EXECUTE format('GRANT ALL ON public.%I TO service_role', tbl);
   END LOOP;
 END $$;
 

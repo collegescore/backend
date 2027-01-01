@@ -9,6 +9,7 @@ from app.privacy import (
     coarsen_review_date,
     get_privacy_config,
 )
+from app.schemas.college_schema import FilterCollegesRequest
 from app.schemas.review_schema import ReviewAnswers, ReviewRequest
 from app.services.college_service import CollegeService
 from app.services.email_service import EmailService
@@ -462,3 +463,66 @@ def test_sanitize_disability_categories_and_split_visibility():
                 }
             )
         )
+
+
+def test_college_responses_leave_out_internal_counters(monkeypatch):
+    """The counters show when each review changed, which would defeat batching."""
+    row = {
+        "slug": "uw",
+        "name": "UW",
+        "num_reviews": 12,
+        "pending_review_updates": 3,
+        "last_aggregated_at": "2027-01-01T08:00:00+00:00",
+        "a_future_column": "private until listed",
+    }
+    model = college_model.CollegeModel
+    monkeypatch.setattr(model, "filter_colleges", lambda self, c: [dict(row)])
+    monkeypatch.setattr(model, "search_colleges", lambda self, q, n: [dict(row)])
+    monkeypatch.setattr(model, "get_colleges_by_slugs", lambda self, s: [dict(row)])
+    monkeypatch.setattr(model, "get_college_by_slug", lambda self, s: dict(row))
+    monkeypatch.setattr(review_model.ReviewModel, "get_ratings_rows", lambda *a: [])
+    monkeypatch.setattr(CollegeService, "_get_sources", staticmethod(lambda slug: {}))
+
+    for college in [
+        CollegeService.filter_colleges(FilterCollegesRequest())[0],
+        CollegeService.search_colleges("uw")[0],
+        CollegeService.compare_colleges(["uw"])[0],
+        CollegeService.get_college_by_slug("uw"),
+    ]:
+        assert college["name"] == "UW"
+        assert college["num_reviews"] == 12
+        assert not {
+            "pending_review_updates",
+            "last_aggregated_at",
+            "a_future_column",
+        } & set(college)
+
+
+def _sanitize(**answers):
+    return ReviewService._sanitize_review_data(
+        ReviewAnswers.model_construct(answers={"college_slug": "uw", **answers})
+    )
+
+
+@pytest.mark.parametrize("column", sorted(ReviewService.LEGACY_RATING_COLUMNS))
+@pytest.mark.parametrize("value", [0, 6, 1000, -1, True, "high", float("nan")])
+def test_older_ratings_must_be_1_to_5(column, value):
+    with pytest.raises(ValueError, match=column):
+        _sanitize(**{column: value})
+    assert _sanitize(**{column: 4})[column] == 4
+
+
+@pytest.mark.parametrize("column,limit", sorted(ReviewService.TEXT_LIMITS.items()))
+def test_written_answers_are_text_with_a_limit(column, limit):
+    assert _sanitize(**{column: "a" * limit})[column] == "a" * limit
+    with pytest.raises(ValueError, match="too long"):
+        _sanitize(**{column: "a" * (limit + 1)})
+    with pytest.raises(ValueError, match="must be text"):
+        _sanitize(**{column: ["unmoderated"]})
+
+
+def test_other_answers_stay_small():
+    assert _sanitize(poc_identity=["Asian"])["poc_identity"] == ["Asian"]
+    for value in ["a" * 201, ["a" * 201], ["a"] * 51, {"a": 1}]:
+        with pytest.raises(ValueError, match="poc_identity"):
+            _sanitize(poc_identity=value)

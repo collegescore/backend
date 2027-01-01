@@ -1,0 +1,49 @@
+name: Weekly College Score Refresh
+
+on:
+  schedule:
+    # Run every Sunday at 06:00 UTC to publish pending batched updates older than 7 days
+    - cron: "0 6 * * 0"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Refresh mode ('due' for weekly pending colleges, 'all' for full backfill)"
+        required: true
+        default: "due"
+        type: choice
+        options:
+          - due
+          - all
+
+permissions:
+  contents: read
+
+jobs:
+  refresh-scores:
+    name: Refresh due college scores
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run score refresh
+        env:
+          USE_TEST_TABLES: "false"
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: |
+          if [ "${{ inputs.mode }}" = "all" ]; then
+            python -m scripts.refresh_scores --all
+          else
+            python -m scripts.refresh_scores --due
+          fi

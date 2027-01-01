@@ -13,6 +13,52 @@ from app.schemas.college_schema import FilterCollegesRequest
 
 logger = logging.getLogger(__name__)
 
+# Every college field the API may return. A new database column stays private until it
+# is added here. Never add pending_review_updates or last_aggregated_at: they show when
+# each review changed, which defeats the batched score refreshes.
+PUBLIC_COLLEGE_FIELDS = {
+    "id",
+    "slug",
+    "name",
+    "city",
+    "state",
+    "university_type",
+    "brand_color",
+    "inst_url",
+    "cedar_url",
+    "accessibility_info",
+    "university_summary",
+    "frequent_words",
+    "dcc",
+    # Kinds of college, from College Scorecard
+    "aanapii",
+    "annhi",
+    "hbcu",
+    "his",
+    "nanti",
+    "pbi",
+    "tribal",
+    "men_only",
+    "women_only",
+    # Public identifiers, from federal data
+    "ipeds_unitid",
+    "opeid",
+    "cbsa_code",
+    "county_fips",
+    "place_fips",
+    # Review totals, which _format_college hides below the privacy thresholds
+    "num_reviews",
+    "ratings",
+    "a11y_overall",
+    "safety_overall",
+    "inclusivity_overall",
+    "category_rating_averages",
+    "identity_summary",
+    "scores_unlocked",
+    "min_reviews_required",
+    "min_reviews_for_identity_group",
+}
+
 
 class CollegeService:
     """Business logic for college-related data"""
@@ -192,7 +238,7 @@ class CollegeService:
             college["category_rating_averages"] = None
             college["identity_summary"] = None
 
-        return college
+        return {k: v for k, v in college.items() if k in PUBLIC_COLLEGE_FIELDS}
 
     @staticmethod
     def search_colleges(query: str, limit: int = 10):
