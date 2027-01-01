@@ -1,6 +1,7 @@
 from datetime import date
 
 from scripts.cedar.load import (
+    accepted_match_pairs,
     accepted_matches,
     match_colleges,
     source_row,
@@ -155,6 +156,14 @@ def test_leaves_out_two_records_claiming_one_college():
 
 def test_approved_matches_are_used():
     assert accepted_matches([], {URL: "example"}) == {URL: "example"}
+
+
+def test_one_cedar_record_can_match_multiple_college_variations():
+    pairs = accepted_match_pairs([], {URL: ["campus-a", "campus-b"]})
+    assert pairs == [(URL, "campus-a"), (URL, "campus-b")]
+    # Two different CeDaR URLs claiming the same slug are still excluded
+    conflict = accepted_match_pairs([], {URL: ["campus-a"], URL + "-2": ["campus-a"]})
+    assert conflict == []
 
 
 class FakeSupabase:

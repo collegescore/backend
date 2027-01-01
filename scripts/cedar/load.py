@@ -54,6 +54,7 @@ def read_pages(folder: Path) -> Dict[str, CedarCollege]:
                     **college.accessibility_info,
                 }
                 college.website = college.website or earlier.website
+                college.address = college.address or earlier.address
                 college.has_details = college.has_details or earlier.has_details
             found[college.url] = college
     return found
@@ -112,6 +113,35 @@ def accepted_matches(
     return {url: slug for url, slug in chosen.items() if uses[slug] == 1}
 
 
+def accepted_match_pairs(
+    matches: List[CrosswalkMatch], approved: Dict[str, List[str]]
+) -> List[tuple[str, str]]:
+    """List of (cedar_url, college_slug) pairs safe to save.
+
+    One CeDaR record may be approved for multiple campus/variation slugs, while
+    a single college_slug claimed by two different CeDaR records is still skipped.
+    """
+    chosen: Dict[str, List[str]] = {
+        m.external_id: [m.college_slug]
+        for m in matches
+        if m.status == "auto_accepted" and m.college_slug
+    }
+    for url, slugs in approved.items():
+        clean = list(dict.fromkeys(s for s in slugs if s))
+        if clean:
+            chosen[url] = clean
+    slug_owners: Dict[str, set[str]] = defaultdict(set)
+    for url, slugs in chosen.items():
+        for slug in slugs:
+            slug_owners[slug].add(url)
+    return [
+        (url, slug)
+        for url, slugs in chosen.items()
+        for slug in slugs
+        if len(slug_owners[slug]) == 1
+    ]
+
+
 def source_row(slug: str, college: CedarCollege, checked: date) -> Dict[str, Any]:
     """checked: when CeDaR's answers were last checked, not when we saved the page."""
     return {
@@ -128,6 +158,20 @@ def read_approved(path: Optional[Path]) -> Dict[str, str]:
         return {}
     with path.open(newline="", encoding="utf-8-sig") as handle:
         return {r["cedar_url"]: r["college_slug"] for r in csv.DictReader(handle)}
+
+
+def read_approved_multi(path: Optional[Path]) -> Dict[str, List[str]]:
+    """Read approved-matches.csv allowing multiple college_slug rows per cedar_url."""
+    if not path:
+        return {}
+    grouped: Dict[str, List[str]] = defaultdict(list)
+    with path.open(newline="", encoding="utf-8-sig") as handle:
+        for r in csv.DictReader(handle):
+            url = (r.get("cedar_url") or "").strip()
+            slug = (r.get("college_slug") or "").strip()
+            if url and slug and slug not in grouped[url]:
+                grouped[url].append(slug)
+    return dict(grouped)
 
 
 def main() -> int:
@@ -172,13 +216,14 @@ def main() -> int:
     print(f"Check the matches in {report}")
 
     counts: Counter[str] = Counter()
-    accepted = accepted_matches(matches, read_approved(args.matches))
+    accepted_pairs = accepted_match_pairs(matches, read_approved_multi(args.matches))
+    accepted_urls = {url for url, _ in accepted_pairs}
     for match in matches:
-        if match.status == "auto_accepted" and match.external_id not in accepted:
+        if match.status == "auto_accepted" and match.external_id not in accepted_urls:
             counts["skipped duplicate"] += 1
             print(f"  Two records match {match.college_slug}: {match.external_id}")
     new_rows = []
-    for url, slug in accepted.items():
+    for url, slug in accepted_pairs:
         if slug not in rows or url not in cedar:
             counts["unknown"] += 1
             print(f"  Unknown address or slug in --matches: {url}, {slug}")
