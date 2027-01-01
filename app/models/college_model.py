@@ -34,6 +34,23 @@ class CollegeModel:
             raise ValueError("College not found")
         return response.data[0]
 
+    def get_college_sources(self, slug: str) -> Dict:
+        """Each source's row for a college, or None where a source has nothing"""
+        dated = {"scorecard": "", "census": "", "cedar": ",data,source_url"}
+        columns = [
+            f"{name}:{get_table_name(f'college_{name}')}(collected_at{extra})"
+            for name, extra in dated.items()
+        ]
+        columns.append(f"manual:{get_table_name('college_manual')}(data)")
+        response = (
+            get_supabase()
+            .table(get_table_name("colleges"))
+            .select(",".join(columns))
+            .eq("slug", slug)
+            .execute()
+        )
+        return response.data[0] if response.data else {}
+
     def update_college(self, slug: str, data: Dict):
         """Update a college's information"""
         supabase = get_supabase()

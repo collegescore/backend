@@ -196,3 +196,42 @@ def test_compare_colleges_preserves_order_and_deduplicates(monkeypatch):
     results = CollegeService.compare_colleges(["stanford", "uw", "stanford"])
     assert [c["slug"] for c in results] == ["stanford", "uw"]
     assert results[0]["ratings"]["a11y_overall"] == 4.8
+
+
+CHECKED = "2019-01-01T12:00:00+00:00"
+
+
+@pytest.mark.parametrize(
+    "manual, fields",
+    [
+        (None, ["dso_email", "dso_phone"]),
+        ({"data": {"dso_phone": "2"}}, ["dso_email"]),
+    ],
+)
+def test_sources_say_when_data_was_checked(monkeypatch, manual, fields):
+    rows = {
+        "scorecard": {"collected_at": CHECKED},
+        "census": None,
+        "cedar": {
+            "data": {"dso_phone": "1", "dso_email": "a@example.edu"},
+            "source_url": "https://www.cedardatabase.org/institution/a",
+            "collected_at": CHECKED,
+        },
+        "manual": manual,
+    }
+    model = college_model.CollegeModel
+    monkeypatch.setattr(model, "get_college_sources", lambda self, slug: rows)
+    sources = CollegeService._get_sources("a")
+    assert sources["scorecard"] == {"checked_at": CHECKED}
+    assert "census" not in sources
+    # Details entered by people are not CeDaR's
+    assert sources["cedar"]["fields"] == fields
+    assert sources["cedar"]["checked_at"] == CHECKED
+
+
+def test_a_college_still_loads_without_its_sources(monkeypatch):
+    def fail(self, slug):
+        raise RuntimeError("no table")
+
+    monkeypatch.setattr(college_model.CollegeModel, "get_college_sources", fail)
+    assert CollegeService._get_sources("a") == {}

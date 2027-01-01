@@ -11,7 +11,7 @@ Always pass the folder with ALL saved pages: a college's saved data is replaced.
 
 Example:
     python -m scripts.cedar.load ../cedar
-    python -m scripts.cedar.load ../cedar --apply
+    python -m scripts.cedar.load ../cedar --apply --checked 2019-01-01
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ import argparse
 import csv
 import sys
 from collections import Counter, defaultdict
-from datetime import datetime, timezone
+from datetime import date
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
@@ -46,9 +46,7 @@ def read_pages(folder: Path) -> Dict[str, CedarCollege]:
     for path in sorted(p for p in folder.rglob("*.htm*") if p.is_file()):
         if any(parent.name.endswith("_files") for parent in path.parents):
             continue
-        saved_at = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc)
         for college in parse_page(path.read_text(encoding="utf-8", errors="replace")):
-            college.collected_at = saved_at.isoformat(timespec="seconds")
             earlier = found.get(college.url)
             if earlier:
                 college.accessibility_info = {
@@ -114,12 +112,14 @@ def accepted_matches(
     return {url: slug for url, slug in chosen.items() if uses[slug] == 1}
 
 
-def source_row(slug: str, college: CedarCollege) -> Dict[str, Any]:
+def source_row(slug: str, college: CedarCollege, checked: date) -> Dict[str, Any]:
+    """checked: when CeDaR's answers were last checked, not when we saved the page."""
     return {
         "college_slug": slug,
         "data": college.accessibility_info,
         "source_url": college.url,
-        "collected_at": college.collected_at,
+        # Noon UTC is the same day in every US state
+        "collected_at": f"{checked.isoformat()}T12:00:00+00:00",
     }
 
 
@@ -141,10 +141,17 @@ def main() -> int:
         action="store_true",
         help="Allow --apply to write to the real colleges table.",
     )
+    parser.add_argument(
+        "--checked",
+        type=date.fromisoformat,
+        help="When CeDaR last checked its answers, e.g. 2019-01-01. Needed to --apply.",
+    )
     args = parser.parse_args()
 
     if not args.folder.is_dir():
         parser.error(f"{args.folder} is not a folder")
+    if args.apply and not args.checked:
+        parser.error("--apply needs --checked, which the college pages show")
     table = get_table_name("colleges")
     if args.apply and table == "colleges" and not args.real_tables:
         parser.error(
@@ -176,7 +183,7 @@ def main() -> int:
             counts["unknown"] += 1
             print(f"  Unknown address or slug in --matches: {url}, {slug}")
             continue
-        new_rows.append(source_row(slug, cedar[url]))
+        new_rows.append(source_row(slug, cedar[url], args.checked or date.today()))
     counts["saved" if args.apply else "would save"] = len(new_rows)
     if args.apply and new_rows:
         save_source(supabase, "cedar", new_rows)
