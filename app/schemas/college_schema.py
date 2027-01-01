@@ -21,7 +21,7 @@ class CollegeShortResponse(BaseModel):
 
 
 class FilterCollegesRequest(BaseModel):
-    # Words to look for in the name, city or state
+    # Words to look for in the name, city or state, or a web address
     q: Optional[str] = None
     sort_by: str = "a11y_high_low"
     state: Optional[str] = None
