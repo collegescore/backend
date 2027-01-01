@@ -107,8 +107,11 @@ class CollegeService:
                     formatted["category_rating_averages"] = gated_cats
             except ValueError:
                 pass
-        formatted["sources"] = CollegeService._get_sources(slug)
-        parent_slug = formatted.get("parent_slug")
+        formatted["sources"] = {
+            **CollegeService._get_sources(slug),
+            **CollegeService._get_id_programs(slug),
+        }
+        parent_slug = college.get("parent_slug")
         if parent_slug:
             try:
                 parents = CollegeModel().get_colleges_by_slugs([parent_slug])
@@ -159,6 +162,38 @@ class CollegeService:
         if update and update[0]["data"]:
             sources["college"] = {"checked_at": update[0]["provided_at"]}
         return sources
+
+    @staticmethod
+    def _get_id_programs(slug: str) -> Dict[str, Any]:
+        """Official lists of intellectual disability programs that name this college."""
+        try:
+            rows = CollegeModel().get_id_program_sources(slug)
+        except Exception:
+            # Separate from _get_sources, so the other dates still show without it
+            logger.exception("Could not read the ID programs for %s", slug)
+            return {}
+        programs: Dict[str, Any] = {}
+        ctp, ihea = rows.get("ctp"), rows.get("ihea")
+        if ctp:
+            programs["ctp"] = {
+                "checked_at": ctp["collected_at"],
+                "url": ctp["source_url"],
+            }
+        if ihea:
+            programs["ihea"] = {
+                "checked_at": ihea["collected_at"],
+                "url": ihea["source_url"],
+                "program": ihea["data"]["program"],
+                "status": ihea["data"]["status"],
+            }
+        listed = rows.get("thinkcollege")
+        if listed:
+            programs["thinkcollege"] = {
+                "checked_at": listed["collected_at"],
+                "url": listed["source_url"],
+                "programs": listed["data"]["programs"],
+            }
+        return programs
 
     @staticmethod
     def get_num_colleges(criteria: FilterCollegesRequest):
