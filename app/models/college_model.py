@@ -95,6 +95,12 @@ class CollegeModel:
         if criteria.sort_by == "alphabetical":
             query = query.order("name", desc=False)
 
+        # Most colleges have no score, and some share a name. Without a fixed order
+        # for ties, a college could be on two pages, or on none
+        if criteria.sort_by != "alphabetical":
+            query = query.order("name", desc=False)
+        query = query.order("slug", desc=False)
+
         response = query.range(start_index, stop_index).execute()
         return response.data
 
