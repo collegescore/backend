@@ -16,6 +16,19 @@ def search_words(text: str) -> list[str]:
     return re.findall(r"[^\W_]+", text[:200].lower())
 
 
+def match_words(query: Any, words: list[str]) -> Any:
+    """Keeps colleges with every word in the name, city or state, in any order, so
+    that "washington seattle" finds University of Washington-Seattle Campus"""
+    for word in ([w for w in words if w not in SMALL_WORDS] or words)[:8]:
+        # "johns" also finds "John's"
+        if len(word) > 3 and word.endswith("s"):
+            word = word[:-1]
+        query = query.or_(
+            f"name.ilike.%{word}%,city.ilike.%{word}%,state.ilike.%{word}%"
+        )
+    return query
+
+
 def search_rank(college: Dict[str, Any], words: list[str]) -> tuple:
     """Sorts the closest matches first: the whole search in order, then its words"""
     phrase = " ".join(words)
@@ -47,6 +60,10 @@ class CollegeModel:
     @staticmethod
     def _apply_base_filters(q, criteria: FilterCollegesRequest):
         """Apply base filters to the query based on the given criteria."""
+        if criteria.q and criteria.q.strip():
+            words = search_words(criteria.q)
+            # A search with no letters or numbers, such as "%", matches nothing
+            q = match_words(q, words) if words else q.eq("slug", "")
         if criteria.state:
             q = q.eq("state", criteria.state)
         if criteria.has_detailed_info is True:
@@ -193,21 +210,12 @@ class CollegeModel:
     def search_colleges(self, query: str, limit: int = 10):
         supabase = get_supabase()
         words = search_words(query)
-        # Every word has to be in the name, city or state, in any order, so that
-        # "washington seattle" finds University of Washington-Seattle Campus
-        needed = [w for w in words if w not in SMALL_WORDS] or words
-        if not needed:
+        if not words:
             return []
         search = supabase.table(get_table_name("colleges")).select(
             "slug, name, city, state"
         )
-        for word in needed[:8]:
-            # "johns" also finds "John's"
-            if len(word) > 3 and word.endswith("s"):
-                word = word[:-1]
-            search = search.or_(
-                f"name.ilike.%{word}%,city.ilike.%{word}%,state.ilike.%{word}%"
-            )
+        search = match_words(search, words)
         found: list[Any] = search.order("name").limit(1000).execute().data or []
         found.sort(key=lambda college: search_rank(college, words))
         slugs = [college["slug"] for college in found[:limit]]

@@ -2,6 +2,7 @@ import pytest
 
 from app.models import college_model
 from app.models.college_model import CollegeModel, search_words
+from app.schemas.college_schema import FilterCollegesRequest
 
 COLLEGES = [
     ("antioch-seattle", "Antioch University-Seattle", "Seattle", "WA"),
@@ -40,6 +41,10 @@ class FakeTable:
             for row in self.rows
             if any(value.strip("%") in row[field].lower() for field, value in parts)
         ]
+        return self
+
+    def eq(self, field, value):
+        self.rows = [row for row in self.rows if row[field] == value]
         return self
 
     def in_(self, field, values):
@@ -106,3 +111,19 @@ def test_a_search_cannot_add_its_own_filter(search):
 def test_a_search_with_no_letters_finds_nothing(search):
     assert search("%_,()") == []
     assert FakeTable.filters == []
+
+
+@pytest.mark.parametrize(
+    "criteria, expected",
+    [
+        ({"q": "washington seattle"}, ["uw-seattle"]),
+        ({"q": "university", "state": "NY"}, ["st-johns"]),
+        ({"q": " "}, [row["slug"] for row in ROWS]),
+        ({"q": "%"}, []),
+    ],
+)
+def test_the_filters_can_include_a_search(search, criteria, expected):
+    query = CollegeModel._apply_base_filters(
+        FakeTable(), FilterCollegesRequest(**criteria)
+    )
+    assert [row["slug"] for row in query.rows] == expected
