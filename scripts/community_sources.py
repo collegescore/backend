@@ -187,9 +187,7 @@ def build_nfb_case_rows(records: List[Dict[str, str]]) -> List[Dict[str, Any]]:
         topic = (rec.get("topic") or "").strip()
         summary = (rec.get("summary") or "").strip()
         if not topic or not summary:
-            raise ValueError(
-                f"nfb_cases.csv: {slugs[0]!r} is missing topic or summary"
-            )
+            raise ValueError(f"nfb_cases.csv: {slugs[0]!r} is missing topic or summary")
         year = int((rec.get("year") or "").strip())
         status = (rec.get("status") or "").strip().lower()
         if status not in NFB_STATUSES:

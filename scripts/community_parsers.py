@@ -541,9 +541,7 @@ def match_records_to_colleges(
         elif m and m.status == "auto_accepted" and m.college_slug:
             results.append((rec, m.college_slug, ""))
         elif m and m.college_slug:
-            results.append(
-                (rec, "", f"review:{m.college_slug} ({m.match_score:.2f})")
-            )
+            results.append((rec, "", f"review:{m.college_slug} ({m.match_score:.2f})"))
         else:
             results.append((rec, "", "unmatched"))
     return results
@@ -973,9 +971,7 @@ _REVIEW_HTML_TEMPLATE = """<!doctype html>
 """
 
 
-def write_review_html(
-    path: Path, datasets: Dict[str, Dict[str, Any]]
-) -> None:
+def write_review_html(path: Path, datasets: Dict[str, Dict[str, Any]]) -> None:
     """Write a standalone HTML page for reviewing and editing matched CSV rows."""
     payload = json.dumps(datasets, ensure_ascii=False).replace("</", "<\\/")
     html = _REVIEW_HTML_TEMPLATE.replace("__INITIAL_DATA__", payload)
@@ -987,7 +983,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description="Parse downloaded UIC DCC, DREAM, SDS, and NFB files into CSVs."
     )
-    parser.add_argument("folder", type=Path, help="Folder with downloaded source files.")
+    parser.add_argument(
+        "folder", type=Path, help="Folder with downloaded source files."
+    )
     parser.add_argument(
         "--out",
         type=Path,
@@ -1024,25 +1022,60 @@ def main() -> int:
             "dcc",
             "dcc_centers.csv",
             parse_uic_dcc_html,
-            ["slug", "name", "url", "established_year", "as_of", "college_name", "match_note"],
+            [
+                "slug",
+                "name",
+                "url",
+                "established_year",
+                "as_of",
+                "college_name",
+                "match_note",
+            ],
         ),
         (
             "dream",
             "dream_chapters.csv",
             parse_dream_html,
-            ["slug", "group_name", "kind", "url", "as_of", "college_name", "match_note"],
+            [
+                "slug",
+                "group_name",
+                "kind",
+                "url",
+                "as_of",
+                "college_name",
+                "match_note",
+            ],
         ),
         (
             "sds",
             "sds_programs.csv",
             parse_sds_xlsx,
-            ["slug", "program_name", "level", "focus", "url", "as_of", "college_name", "match_note"],
+            [
+                "slug",
+                "program_name",
+                "level",
+                "focus",
+                "url",
+                "as_of",
+                "college_name",
+                "match_note",
+            ],
         ),
         (
             "nfb_cases",
             "nfb_cases.csv",
             parse_nfb_html,
-            ["slug", "year", "status", "topic", "summary", "url", "as_of", "college_name", "match_note"],
+            [
+                "slug",
+                "year",
+                "status",
+                "topic",
+                "summary",
+                "url",
+                "as_of",
+                "college_name",
+                "match_note",
+            ],
         ),
     ]
 
