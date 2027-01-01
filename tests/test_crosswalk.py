@@ -11,6 +11,7 @@ from scripts.crosswalk.matcher import (
 from scripts.crosswalk.sources import (
     GeoIdentifiers,
     parse_acs_demographics_row,
+    parse_acs_dhh_row,
     parse_census_geocoder_response,
     parse_scorecard_school,
 )
@@ -227,3 +228,61 @@ def test_parse_scorecard_and_census_helpers():
     assert acs["white_percentage"] == 60.0
     assert acs["asian_percentage"] == 15.0
     assert acs["geographic_scope"] == "place"
+    assert "dhh_community" not in acs
+
+
+def test_parse_acs_dhh_row():
+    # 10 B03002 columns + 19 B18102 columns
+    b03002 = [
+        "Seattle city, Washington",
+        "10000",
+        "6000",
+        "1000",
+        "1500",
+        "700",
+        "50",
+        "50",
+        "100",
+        "600",
+    ]
+    b18102 = [
+        "10000",  # B18102_001E total civilian noninstitutionalized
+        # Male DHH: <5, 5-17, 18-34, 35-64, 65-74, 75+
+        "5",
+        "15",
+        "40",
+        "80",
+        "60",
+        "100",
+        # Female DHH: <5, 5-17, 18-34, 35-64, 65-74, 75+
+        "5",
+        "10",
+        "35",
+        "60",
+        "40",
+        "150",
+        # 18-34 total (Male, Female) -> 3000
+        "1500",
+        "1500",
+        # 65+ total (Male 65-74, 75+, Female 65-74, 75+) -> 2000 (so under 65 = 8000)
+        "500",
+        "400",
+        "600",
+        "500",
+    ]
+    row = [*b03002, *b18102]
+    dhh = parse_acs_dhh_row(row, "place", "Seattle city, Washington")
+    assert dhh is not None
+    assert dhh["total_population"] == 10000
+    assert dhh["dhh_count"] == 600
+    assert dhh["dhh_percentage"] == 6.0
+    assert dhh["young_adult_dhh_count"] == 75
+    assert dhh["young_adult_population"] == 3000
+    assert dhh["young_adult_dhh_percentage"] == 2.5
+    assert dhh["under_65_dhh_count"] == 250
+    assert dhh["under_65_population"] == 8000
+    assert dhh["under_65_dhh_percentage"] == 3.12
+
+    combined = parse_acs_demographics_row(row, "place", "Seattle city, Washington")
+    assert combined is not None
+    assert combined["dhh_community"] == dhh

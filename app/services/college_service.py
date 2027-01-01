@@ -110,6 +110,8 @@ class CollegeService:
         formatted["sources"] = {
             **CollegeService._get_sources(slug),
             **CollegeService._get_id_programs(slug),
+            **CollegeService._get_air_quality_source(slug),
+            **CollegeService._get_community_sources(slug),
         }
         parent_slug = college.get("parent_slug")
         if parent_slug:
@@ -194,6 +196,63 @@ class CollegeService:
                 "programs": listed["data"]["programs"],
             }
         return programs
+
+    @staticmethod
+    def _get_air_quality_source(slug: str) -> Dict[str, Any]:
+        """EPA AirData source date and link for a college."""
+        try:
+            rows = CollegeModel().get_air_quality_source(slug)
+        except Exception:
+            # Separate from _get_sources, so the other dates still show without it
+            logger.exception("Could not read air quality source for %s", slug)
+            return {}
+        aqi = rows.get("air_quality")
+        if not aqi:
+            return {}
+        entry: Dict[str, Any] = {"checked_at": aqi["collected_at"]}
+        if aqi.get("source_url"):
+            entry["url"] = aqi["source_url"]
+        return {"air_quality": entry}
+
+    @staticmethod
+    def _get_community_sources(slug: str) -> Dict[str, Any]:
+        """DCC, DREAM, SDS, and NFB legal case sources for a college."""
+        try:
+            rows = CollegeModel().get_community_sources(slug)
+        except Exception:
+            # Separate from _get_sources, so other dates still show without migration 014
+            logger.exception("Could not read community sources for %s", slug)
+            return {}
+        result: Dict[str, Any] = {}
+        dcc = rows.get("dcc")
+        if dcc:
+            result["dcc"] = {
+                "checked_at": dcc["collected_at"],
+                "url": dcc["source_url"],
+                **dcc["data"],
+            }
+        dream = rows.get("dream")
+        if dream:
+            result["dream"] = {
+                "checked_at": dream["collected_at"],
+                "url": dream["source_url"],
+                "groups": dream["data"]["groups"],
+            }
+        sds = rows.get("sds")
+        if sds:
+            result["sds"] = {
+                "checked_at": sds["collected_at"],
+                "url": sds["source_url"],
+                "programs": sds["data"]["programs"],
+            }
+        nfb = rows.get("nfb_cases")
+        if nfb:
+            result["nfb_cases"] = {
+                "checked_at": nfb["collected_at"],
+                "url": nfb["source_url"],
+                "cases": nfb["data"]["cases"],
+            }
+        return result
 
     @staticmethod
     def get_num_colleges(criteria: FilterCollegesRequest):

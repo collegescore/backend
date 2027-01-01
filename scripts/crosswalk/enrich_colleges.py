@@ -44,6 +44,7 @@ from scripts.college_sources import merge_sources, save_source  # noqa: E402
 from scripts.crosswalk.sources import (  # noqa: E402
     SCORECARD_BATCH_SIZE,
     CensusDemographics,
+    GeoIdentifiers,
     fetch_scorecard_school,
     fetch_scorecard_schools_by_id,
     geocode_coordinates,
@@ -149,6 +150,61 @@ def build_update(
     return columns, data
 
 
+def geo_from_row(row: Dict[str, Any]) -> Optional[GeoIdentifiers]:
+    """Build GeoIdentifiers from already-saved FIPS columns on a college row."""
+    county_fips = str(row.get("county_fips") or "").strip()
+    if len(county_fips) != 5 or not county_fips.isdigit():
+        return None
+    place_raw = str(row.get("place_fips") or "").strip()
+    place_fips = place_raw.zfill(5) if place_raw and place_raw.isdigit() else None
+    cbsa_raw = str(row.get("cbsa_code") or "").strip() or None
+    return GeoIdentifiers(
+        state_fips=county_fips[:2],
+        county_fips=county_fips,
+        place_fips=place_fips,
+        cbsa_code=cbsa_raw,
+    )
+
+
+def enrich_census_only(
+    supabase: Any, rows: List[Dict[str, Any]], apply: bool
+) -> Counter:
+    """Refresh Census diversity + DHH data using saved FIPS codes (no geocoder)."""
+    census = CensusDemographics()
+    counts: Counter = Counter()
+    collected_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    source_rows: List[Dict[str, Any]] = []
+
+    for row in rows:
+        slug = row["slug"]
+        geo = geo_from_row(row)
+        if not geo:
+            counts["SKIP"] += 1
+            continue
+        try:
+            values = census.lookup(geo)
+        except Exception as exc:
+            counts["ERROR"] += 1
+            print(f"  [ERROR] {slug}: {exc}", flush=True)
+            continue
+        if not values:
+            counts["SKIP"] += 1
+            continue
+        source_rows.append(
+            {
+                "college_slug": slug,
+                "data": values,
+                "collected_at": collected_at,
+            }
+        )
+        counts["OK" if apply else "DRY"] += 1
+
+    if apply and source_rows:
+        save_source(supabase, "census", source_rows)
+        merge_sources(supabase)
+    return counts
+
+
 def enrich(
     supabase: Any, table: str, rows: List[Dict[str, Any]], apply: bool
 ) -> Counter:
@@ -233,6 +289,11 @@ def main() -> int:
         action="store_true",
         help="Also update colleges that already have this data.",
     )
+    parser.add_argument(
+        "--census-only",
+        action="store_true",
+        help="Refresh Census diversity + DHH data only, using saved FIPS codes.",
+    )
     args = parser.parse_args()
 
     table = get_table_name("colleges")
@@ -244,13 +305,19 @@ def main() -> int:
 
     supabase = get_supabase()
     colleges = load_colleges(supabase, table)
-    rows = [r for r in colleges if args.refresh or not is_enriched(r)]
+    if args.census_only:
+        rows = [r for r in colleges if geo_from_row(r) is not None]
+    else:
+        rows = [r for r in colleges if args.refresh or not is_enriched(r)]
     print(f"{len(colleges)} colleges in `{table}`, {len(rows)} to enrich.")
     if not args.all:
         rows = rows[: args.limit]
     print(f"Processing {len(rows)} ({'APPLY' if args.apply else 'DRY RUN'})...")
 
-    counts = enrich(supabase, table, rows, args.apply)
+    if args.census_only:
+        counts = enrich_census_only(supabase, rows, args.apply)
+    else:
+        counts = enrich(supabase, table, rows, args.apply)
     print("Finished:", ", ".join(f"{k} {v}" for k, v in counts.items()) or "nothing")
     return 1 if counts["ERROR"] else 0
 
