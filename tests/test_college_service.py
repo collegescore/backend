@@ -283,6 +283,10 @@ def test_apply_base_filters_supports_institutional_cedar_and_min_a11y():
             calls.append(("in_", col, val))
             return self
 
+        def ilike(self, col, val):
+            calls.append(("ilike", col, val))
+            return self
+
         def or_(self, expr):
             calls.append(("or_", expr))
             return self
@@ -301,6 +305,10 @@ def test_apply_base_filters_supports_institutional_cedar_and_min_a11y():
         has_braille_courses=True,
         has_autism_program=True,
         has_disability_coaching=True,
+        accommodations="interpreters,housing,unknown_key",
+        services="mentoring,equipment_repair",
+        counseling="long_term,crisis_line",
+        campus_services="on_campus_housing,distance_courses",
         terrain="flat_or_gentle",
         min_transit=50,
         min_walkability=70,
@@ -333,6 +341,46 @@ def test_apply_base_filters_supports_institutional_cedar_and_min_a11y():
     assert ("eq", "accessibility_info->>has_braille_courses", "true") in calls
     assert ("eq", "accessibility_info->>has_autism_program", "true") in calls
     assert ("eq", "accessibility_info->>has_disability_coaching", "true") in calls
+    assert (
+        "ilike",
+        "accessibility_info->>accommodations_provided",
+        "%Sign language interpreters%",
+    ) in calls
+    assert (
+        "ilike",
+        "accessibility_info->>accommodations_provided",
+        "%Accommodations in residence halls%",
+    ) in calls
+    assert (
+        "ilike",
+        "accessibility_info->>disability_services",
+        "%Mentoring for students with disabilities%",
+    ) in calls
+    assert (
+        "ilike",
+        "accessibility_info->>disability_services",
+        "%Repair services%",
+    ) in calls
+    assert (
+        "ilike",
+        "accessibility_info->>counseling_services",
+        "%Long-term counseling%",
+    ) in calls
+    assert (
+        "ilike",
+        "accessibility_info->>counseling_services",
+        "%24/7 Mental health hotline%",
+    ) in calls
+    assert (
+        "eq",
+        "accessibility_info->ipeds_ic->>offers_on_campus_housing",
+        "true",
+    ) in calls
+    assert (
+        "eq",
+        "accessibility_info->ipeds_ic->>offers_distance_courses",
+        "true",
+    ) in calls
     assert (
         "in_",
         "accessibility_info->city_overview->terrain->>hilliness_label",
