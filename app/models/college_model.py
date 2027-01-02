@@ -389,6 +389,20 @@ class CollegeModel:
         )
         return response.data[0] if response.data else {}
 
+    def get_ipeds_ic_source(self, slug: str) -> Dict:
+        """IPEDS Institutional Characteristics source date (migration 018)."""
+        column = (
+            f"ipeds_ic:{get_table_name('college_ipeds_ic')}(collected_at,source_url)"
+        )
+        response = (
+            get_supabase()
+            .table(get_table_name("colleges"))
+            .select(column)
+            .eq("slug", slug)
+            .execute()
+        )
+        return response.data[0] if response.data else {}
+
     def get_state_trans_safety(self, state: str) -> Dict:
         """State-level trans safety & policy data (migration 017)."""
         response = (
@@ -454,6 +468,10 @@ class CollegeModel:
             "safety_high_low": ("safety_overall", True),
             "inclusivity_high_low": ("inclusivity_overall", True),
             "most_reviewed": ("num_reviews", True),
+            "disabled_pct_high_low": (
+                "accessibility_info->ipeds_ic->disabled_undergrad_pct",
+                True,
+            ),
             "transit_high_low": (
                 "accessibility_info->city_overview->transit_accessibility->overall_score",
                 True,

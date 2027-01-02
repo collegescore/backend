@@ -154,6 +154,7 @@ class CollegeService:
             f_air = pool.submit(CollegeService._get_air_quality_source, slug)
             f_signals = pool.submit(CollegeService._get_campus_signal_sources, slug)
             f_sidewalk = pool.submit(CollegeService._get_sidewalk_maps_source, slug)
+            f_ipeds_ic = pool.submit(CollegeService._get_ipeds_ic_source, slug)
             f_trans = pool.submit(CollegeService._get_trans_safety, state)
             f_children = pool.submit(fetch_children)
             f_parent = pool.submit(fetch_parent) if parent_slug else None
@@ -165,6 +166,7 @@ class CollegeService:
             air_quality = f_air.result()
             campus_signals = f_signals.result()
             sidewalk_maps = f_sidewalk.result()
+            ipeds_ic = f_ipeds_ic.result()
             trans_safety = f_trans.result()
             children = f_children.result()
             parent = f_parent.result() if f_parent else None
@@ -188,6 +190,7 @@ class CollegeService:
             **community_sources,
             **campus_signals,
             **sidewalk_maps,
+            **ipeds_ic,
             **trans_safety,
         }
         if parent:
@@ -356,6 +359,22 @@ class CollegeService:
         if not sw:
             return {}
         return {"sidewalk_maps": {"checked_at": sw["collected_at"]}}
+
+    @staticmethod
+    def _get_ipeds_ic_source(slug: str) -> Dict[str, Any]:
+        """IPEDS Institutional Characteristics source metadata (migration 018)."""
+        try:
+            rows = CollegeModel().get_ipeds_ic_source(slug)
+        except Exception:
+            logger.exception("Could not read ipeds_ic source for %s", slug)
+            return {}
+        row = rows.get("ipeds_ic")
+        if not row:
+            return {}
+        entry: Dict[str, Any] = {"checked_at": row["collected_at"]}
+        if row.get("source_url"):
+            entry["url"] = row["source_url"]
+        return {"ipeds_ic": entry}
 
     @staticmethod
     def _get_trans_safety(state: str) -> Dict[str, Any]:
