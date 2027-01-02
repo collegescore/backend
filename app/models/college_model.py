@@ -312,6 +312,44 @@ class CollegeModel:
         )
         return response.data[0] if response.data else {}
 
+    def get_campus_signal_sources(self, slug: str) -> Dict:
+        """Terrain, walkability, and web accessibility sources (migration 015)."""
+        columns = ",".join(
+            f"{name}:{get_table_name(f'college_{name}')}(collected_at,data,source_url)"
+            for name in ("terrain", "walkability", "web_accessibility")
+        )
+        response = (
+            get_supabase()
+            .table(get_table_name("colleges"))
+            .select(columns)
+            .eq("slug", slug)
+            .execute()
+        )
+        return response.data[0] if response.data else {}
+
+    def get_sidewalk_maps_source(self, slug: str) -> Dict:
+        """AccessMap and Project Sidewalk coverage source (migration 016)."""
+        column = f"sidewalk_maps:{get_table_name('college_sidewalk_maps')}(collected_at,source_url)"
+        response = (
+            get_supabase()
+            .table(get_table_name("colleges"))
+            .select(column)
+            .eq("slug", slug)
+            .execute()
+        )
+        return response.data[0] if response.data else {}
+
+    def get_state_trans_safety(self, state: str) -> Dict:
+        """State-level trans safety & policy data (migration 017)."""
+        response = (
+            get_supabase()
+            .table(get_table_name("state_trans_safety"))
+            .select("state,data,collected_at")
+            .eq("state", state.upper())
+            .execute()
+        )
+        return response.data[0] if response.data else {}
+
     def update_college(self, slug: str, data: Dict):
         """Update a college's information"""
         supabase = get_supabase()
