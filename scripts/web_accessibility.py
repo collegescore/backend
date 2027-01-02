@@ -42,7 +42,7 @@ from scripts.crosswalk.enrich_colleges import load_colleges  # noqa: E402
 
 AXE_SOURCE_URL = "https://www.deque.com/axe/"
 WORKERS = 8
-USER_AGENT = "CollegeScoreA11yCheck/1.0 (+https://collegescore.org)"
+USER_AGENT = "CollegeAllyA11yCheck/1.0 (+https://collegeally.org)"
 
 
 def extract_urls(row: Dict[str, Any]) -> Dict[str, Optional[str]]:
