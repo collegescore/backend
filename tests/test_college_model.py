@@ -539,10 +539,15 @@ def test_get_num_colleges_returns_zero_when_count_is_none(monkeypatch):
     assert count == 0
 
 
-@pytest.mark.parametrize("sort_by", ["a11y_high_low", "alphabetical"])
+@pytest.mark.parametrize("sort_by", ["a11y_high_low", "alphabetical", "looking_for"])
 def test_pages_have_every_college_once(sort_by):
     def page(number, limit):
-        criteria = FilterCollegesRequest(sort_by=sort_by, page=number, limit=limit)
+        criteria = FilterCollegesRequest(
+            sort_by=sort_by,
+            page=number,
+            limit=limit,
+            looking_for="has_disability_cultural_center,has_asl_program",
+        )
         return [c["slug"] for c in CollegeModel().filter_colleges(criteria)]
 
     everything = page(1, 100)
@@ -617,3 +622,37 @@ def test_search_by_website_or_name_and_state():
             assert model.get_num_colleges(criteria) == len(expected), text
     finally:
         supabase.table(table).delete().in_("slug", slugs).execute()
+
+
+def test_what_someone_looks_for_comes_first_and_hides_nothing():
+    supabase = get_supabase()
+    table = get_table_name("colleges")
+    rows = {
+        "look-none": {"accessibility_info": None},
+        "look-no": {"accessibility_info": {"has_asl_program": False}},
+        "look-asl": {"accessibility_info": {"has_asl_program": True}},
+        "look-center": {"accessibility_info": {}, "dcc": True},
+        "look-both": {"accessibility_info": {"has_asl_program": True}, "dcc": True},
+    }
+    supabase.table(table).delete().in_("slug", list(rows)).execute()
+    for slug, row in rows.items():
+        college = {"slug": slug, "name": f"Zzlook {slug}", "city": "X", "state": "WA"}
+        supabase.table(table).insert({**college, **row}).execute()
+
+    def page(number, limit):
+        criteria = FilterCollegesRequest(
+            q="zzlook",
+            sort_by="looking_for",
+            looking_for="has_disability_cultural_center,has_asl_program,bad.eq.1",
+            page=number,
+            limit=limit,
+        )
+        return [c["slug"] for c in CollegeModel().filter_colleges(criteria)]
+
+    try:
+        expected = ["look-both", "look-asl", "look-center", "look-no", "look-none"]
+        assert page(1, 10) == expected
+        assert page(1, 2) + page(2, 2) + page(3, 2) == expected
+        assert page(4, 2) == []
+    finally:
+        supabase.table(table).delete().in_("slug", list(rows)).execute()

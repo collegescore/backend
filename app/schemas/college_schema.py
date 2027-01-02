@@ -23,7 +23,11 @@ class CollegeShortResponse(BaseModel):
 class FilterCollegesRequest(BaseModel):
     # Words to look for in the name, city or state, or a web address
     q: Optional[str] = None
+    # "a11y_high_low", "alphabetical", or "looking_for"
     sort_by: str = "a11y_high_low"
+    # With "looking_for": programs and services to put first, such as
+    # "has_asl_program,has_braille_courses". Colleges without them come after
+    looking_for: str = ""
     state: Optional[str] = None
     has_detailed_info: Optional[bool] = None
     school_type: Optional[str] = None
