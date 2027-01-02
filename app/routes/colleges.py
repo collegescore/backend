@@ -32,6 +32,11 @@ async def compare_colleges(slugs: str = ""):
 """Get college details by slug"""
 
 
+@router.get("/{slug}/meta")
+async def get_college_meta_by_slug(slug: str):
+    return CollegeService.get_college_meta_by_slug(slug)
+
+
 @router.get("/{slug}")
 async def get_college_by_slug(slug: str):
     return CollegeService.get_college_by_slug(slug)

@@ -1,7 +1,10 @@
 import json
 import logging
-from typing import Any, Dict
+import time
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any, Dict, Tuple
 
+from app.db import using_test_tables
 from app.models.college_access_model import CollegeAccessModel
 from app.models.college_model import CollegeModel
 from app.privacy import (
@@ -12,6 +15,10 @@ from app.privacy import (
 from app.schemas.college_schema import FilterCollegesRequest
 
 logger = logging.getLogger(__name__)
+
+# In-memory cache for state_trans_safety (only ~51 states, rarely changes)
+_TRANS_SAFETY_CACHE: Dict[Tuple[bool, str], Tuple[float, Dict[str, Any]]] = {}
+_TRANS_SAFETY_TTL_SECONDS = 3600.0
 
 # Every college field the API may return. A new database column stays private until it
 # is added here. Never add pending_review_updates or last_aggregated_at: they show when
@@ -83,16 +90,25 @@ class CollegeService:
         return filtered_colleges
 
     @staticmethod
+    def get_college_meta_by_slug(slug: str):
+        """Lightweight lookup for page metadata (single small query)."""
+        return CollegeModel().get_college_meta_by_slug(slug)
+
+    @staticmethod
     def get_college_by_slug(slug: str):
         college = CollegeModel().get_college_by_slug(slug)
         if not college:
             return None
         formatted = CollegeService._format_college(college)
-        # Compute category_rating_averages dynamically if not cached on the college row
-        # Only expose when the college has reached the k-review privacy threshold
-        if formatted.get("scores_unlocked") and not formatted.get(
-            "category_rating_averages"
-        ):
+
+        needs_cat_avgs = bool(
+            formatted.get("scores_unlocked")
+            and not formatted.get("category_rating_averages")
+        )
+        parent_slug = college.get("parent_slug")
+        state = college.get("state") or ""
+
+        def fetch_cat_avgs():
             from app.models.review_model import ReviewModel
             from app.services.review_service import ReviewService
 
@@ -103,12 +119,62 @@ class CollegeService:
                 gated_cats = {
                     k: v for k, v in cat_avgs.items() if v.get("count", 0) >= min_cat
                 }
-                if gated_cats:
-                    formatted["category_rating_averages"] = gated_cats
+                return gated_cats or None
             except ValueError:
-                pass
-        community_sources = CollegeService._get_community_sources(slug)
-        base_sources = CollegeService._get_sources(slug)
+                return None
+
+        def fetch_parent():
+            try:
+                parents = CollegeModel().get_colleges_by_slugs([parent_slug])
+                if parents:
+                    p = parents[0]
+                    return {
+                        "slug": p["slug"],
+                        "name": p.get("name"),
+                        "city": p.get("city"),
+                        "state": p.get("state"),
+                    }
+            except Exception:
+                logger.exception("Could not load parent college for %s", slug)
+            return None
+
+        def fetch_children():
+            try:
+                return CollegeModel().get_child_colleges(slug) or None
+            except Exception:
+                logger.exception("Could not load child colleges for %s", slug)
+                return None
+
+        # Run all independent source, hierarchy, and state lookups concurrently
+        # instead of 10-12 sequential Supabase HTTP round trips.
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            f_community = pool.submit(CollegeService._get_community_sources, slug)
+            f_base = pool.submit(CollegeService._get_sources, slug)
+            f_id_programs = pool.submit(CollegeService._get_id_programs, slug)
+            f_air = pool.submit(CollegeService._get_air_quality_source, slug)
+            f_signals = pool.submit(CollegeService._get_campus_signal_sources, slug)
+            f_sidewalk = pool.submit(CollegeService._get_sidewalk_maps_source, slug)
+            f_ipeds_ic = pool.submit(CollegeService._get_ipeds_ic_source, slug)
+            f_trans = pool.submit(CollegeService._get_trans_safety, state)
+            f_children = pool.submit(fetch_children)
+            f_parent = pool.submit(fetch_parent) if parent_slug else None
+            f_cats = pool.submit(fetch_cat_avgs) if needs_cat_avgs else None
+
+            community_sources = f_community.result()
+            base_sources = f_base.result()
+            id_programs = f_id_programs.result()
+            air_quality = f_air.result()
+            campus_signals = f_signals.result()
+            sidewalk_maps = f_sidewalk.result()
+            ipeds_ic = f_ipeds_ic.result()
+            trans_safety = f_trans.result()
+            children = f_children.result()
+            parent = f_parent.result() if f_parent else None
+            gated_cats = f_cats.result() if f_cats else None
+
+        if gated_cats:
+            formatted["category_rating_averages"] = gated_cats
+
         # Migration 014 replaces CeDaR's 2019 DCC flag (and SDS replaces DS when present)
         if "cedar" in base_sources:
             superseded = {"has_disability_cultural_center"}
@@ -119,41 +185,29 @@ class CollegeService:
             ]
         formatted["sources"] = {
             **base_sources,
-            **CollegeService._get_id_programs(slug),
-            **CollegeService._get_air_quality_source(slug),
+            **id_programs,
+            **air_quality,
             **community_sources,
-            **CollegeService._get_campus_signal_sources(slug),
-            **CollegeService._get_sidewalk_maps_source(slug),
-            **CollegeService._get_trans_safety(college.get("state") or ""),
+            **campus_signals,
+            **sidewalk_maps,
+            **ipeds_ic,
+            **trans_safety,
         }
-        parent_slug = college.get("parent_slug")
-        if parent_slug:
-            try:
-                parents = CollegeModel().get_colleges_by_slugs([parent_slug])
-                if parents:
-                    p = parents[0]
-                    formatted["parent_college"] = {
-                        "slug": p["slug"],
-                        "name": p.get("name"),
-                        "city": p.get("city"),
-                        "state": p.get("state"),
-                    }
-            except Exception:
-                logger.exception("Could not load parent college for %s", slug)
-        try:
-            children = CollegeModel().get_child_colleges(slug)
-            if children:
-                formatted["child_colleges"] = children
-        except Exception:
-            logger.exception("Could not load child colleges for %s", slug)
+        if parent:
+            formatted["parent_college"] = parent
+        if children:
+            formatted["child_colleges"] = children
         return formatted
 
     @staticmethod
     def _get_sources(slug: str) -> Dict[str, Any]:
         """When each source's data was last checked, and what came from CeDaR."""
         try:
-            rows = CollegeModel().get_college_sources(slug)
-            update = CollegeAccessModel().get_updates(slug, limit=1)
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                f_rows = pool.submit(CollegeModel().get_college_sources, slug)
+                f_update = pool.submit(CollegeAccessModel().get_updates, slug, limit=1)
+                rows = f_rows.result()
+                update = f_update.result()
         except Exception:
             # The page is still useful without this
             logger.exception("Could not read the data sources for %s", slug)
@@ -307,23 +361,48 @@ class CollegeService:
         return {"sidewalk_maps": {"checked_at": sw["collected_at"]}}
 
     @staticmethod
+    def _get_ipeds_ic_source(slug: str) -> Dict[str, Any]:
+        """IPEDS Institutional Characteristics source metadata (migration 018)."""
+        try:
+            rows = CollegeModel().get_ipeds_ic_source(slug)
+        except Exception:
+            logger.exception("Could not read ipeds_ic source for %s", slug)
+            return {}
+        row = rows.get("ipeds_ic")
+        if not row:
+            return {}
+        entry: Dict[str, Any] = {"checked_at": row["collected_at"]}
+        if row.get("source_url"):
+            entry["url"] = row["source_url"]
+        return {"ipeds_ic": entry}
+
+    @staticmethod
     def _get_trans_safety(state: str) -> Dict[str, Any]:
         """State-level trans policy/safety context (MAP & Erin in the Morning)."""
         if not state:
             return {}
+        cache_key = (using_test_tables(), state.upper())
+        now = time.monotonic()
+        cached = _TRANS_SAFETY_CACHE.get(cache_key)
+        if cached and cached[0] > now:
+            return cached[1]
         try:
             row = CollegeModel().get_state_trans_safety(state)
         except Exception:
             logger.exception("Could not read state_trans_safety for %s", state)
             return {}
-        if not row:
-            return {}
-        return {
-            "trans_safety": {
-                "checked_at": row["collected_at"],
-                **(row.get("data") or {}),
+        result: Dict[str, Any] = (
+            {
+                "trans_safety": {
+                    "checked_at": row["collected_at"],
+                    **(row.get("data") or {}),
+                }
             }
-        }
+            if row
+            else {}
+        )
+        _TRANS_SAFETY_CACHE[cache_key] = (now + _TRANS_SAFETY_TTL_SECONDS, result)
+        return result
 
     @staticmethod
     def get_num_colleges(criteria: FilterCollegesRequest):

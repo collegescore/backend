@@ -271,8 +271,20 @@ def test_apply_base_filters_supports_institutional_cedar_and_min_a11y():
             calls.append(("gte", col, val))
             return self
 
+        def lte(self, col, val):
+            calls.append(("lte", col, val))
+            return self
+
         def lt(self, col, val):
             calls.append(("lt", col, val))
+            return self
+
+        def in_(self, col, val):
+            calls.append(("in_", col, val))
+            return self
+
+        def ilike(self, col, val):
+            calls.append(("ilike", col, val))
             return self
 
         def or_(self, expr):
@@ -293,6 +305,15 @@ def test_apply_base_filters_supports_institutional_cedar_and_min_a11y():
         has_braille_courses=True,
         has_autism_program=True,
         has_disability_coaching=True,
+        accommodations="interpreters,housing,unknown_key",
+        services="mentoring,equipment_repair",
+        counseling="long_term,crisis_line",
+        campus_services="on_campus_housing,distance_courses",
+        terrain="flat_or_gentle",
+        min_transit=50,
+        min_walkability=70,
+        good_air_quality=True,
+        has_sidewalk_map=True,
         min_a11y=3.5,
         min_safety=4.0,
         min_inclusivity=3.0,
@@ -320,6 +341,241 @@ def test_apply_base_filters_supports_institutional_cedar_and_min_a11y():
     assert ("eq", "accessibility_info->>has_braille_courses", "true") in calls
     assert ("eq", "accessibility_info->>has_autism_program", "true") in calls
     assert ("eq", "accessibility_info->>has_disability_coaching", "true") in calls
+    assert (
+        "ilike",
+        "accessibility_info->>accommodations_provided",
+        "%Sign language interpreters%",
+    ) in calls
+    assert (
+        "ilike",
+        "accessibility_info->>accommodations_provided",
+        "%Accommodations in residence halls%",
+    ) in calls
+    assert (
+        "ilike",
+        "accessibility_info->>disability_services",
+        "%Mentoring for students with disabilities%",
+    ) in calls
+    assert (
+        "ilike",
+        "accessibility_info->>disability_services",
+        "%Repair services%",
+    ) in calls
+    assert (
+        "ilike",
+        "accessibility_info->>counseling_services",
+        "%Long-term counseling%",
+    ) in calls
+    assert (
+        "ilike",
+        "accessibility_info->>counseling_services",
+        "%24/7 Mental health hotline%",
+    ) in calls
+    assert (
+        "eq",
+        "accessibility_info->ipeds_ic->>offers_on_campus_housing",
+        "true",
+    ) in calls
+    assert (
+        "eq",
+        "accessibility_info->ipeds_ic->>offers_distance_courses",
+        "true",
+    ) in calls
+    assert (
+        "in_",
+        "accessibility_info->city_overview->terrain->>hilliness_label",
+        ["Mostly flat", "Gentle slopes"],
+    ) in calls
+    assert (
+        "gte",
+        "accessibility_info->city_overview->transit_accessibility->overall_score",
+        50,
+    ) in calls
+    assert (
+        "gte",
+        "accessibility_info->city_overview->walkability->walk_score",
+        70,
+    ) in calls
+    assert (
+        "lte",
+        "accessibility_info->city_overview->air_quality->median_aqi",
+        50,
+    ) in calls
+    assert (
+        "not.is_",
+        "accessibility_info->city_overview->sidewalk_maps",
+        "null",
+    ) in calls
     assert ("gte", "a11y_overall", 3.5) in calls
     assert ("gte", "safety_overall", 4.0) in calls
     assert ("gte", "inclusivity_overall", 3.0) in calls
+
+
+@pytest.mark.parametrize(
+    "sort_by, expected_order",
+    [
+        ("a11y_high_low", ("a11y_overall", True, False)),
+        ("safety_high_low", ("safety_overall", True, False)),
+        ("inclusivity_high_low", ("inclusivity_overall", True, False)),
+        ("most_reviewed", ("num_reviews", True, False)),
+        (
+            "disabled_pct_high_low",
+            (
+                "accessibility_info->ipeds_ic->disabled_undergrad_pct",
+                True,
+                False,
+            ),
+        ),
+        (
+            "dhh_community_high_low",
+            (
+                "accessibility_info->city_overview->dhh_community->young_adult_dhh_count",
+                True,
+                False,
+            ),
+        ),
+        (
+            "transit_high_low",
+            (
+                "accessibility_info->city_overview->transit_accessibility->overall_score",
+                True,
+                False,
+            ),
+        ),
+        (
+            "walkability_high_low",
+            (
+                "accessibility_info->city_overview->walkability->walk_score",
+                True,
+                False,
+            ),
+        ),
+        (
+            "flattest_campus",
+            (
+                "accessibility_info->city_overview->terrain->avg_grade_percent",
+                False,
+                False,
+            ),
+        ),
+        (
+            "air_quality_best",
+            (
+                "accessibility_info->city_overview->air_quality->median_aqi",
+                False,
+                False,
+            ),
+        ),
+        (
+            "grad_rate_high_low",
+            (
+                "university_summary->student_demographics->completion_rate",
+                True,
+                False,
+            ),
+        ),
+        (
+            "first_gen_high_low",
+            (
+                "university_summary->student_demographics->first_generation_percentage",
+                True,
+                False,
+            ),
+        ),
+        ("alphabetical", ("name", False, None)),
+        ("alphabetical_desc", ("name", True, None)),
+        ("enrollment_high_low", ("university_summary->total_enrollment", True, False)),
+        ("enrollment_low_high", ("university_summary->total_enrollment", False, False)),
+    ],
+)
+def test_filter_colleges_ranking_orders(monkeypatch, sort_by, expected_order):
+    orders = []
+
+    class FakeQuery:
+        def select(self, *_args, **_kwargs):
+            return self
+
+        def order(self, col, desc=False, nullsfirst=None):
+            orders.append((col, desc, nullsfirst))
+            return self
+
+        def range(self, *_args, **_kwargs):
+            return self
+
+        def execute(self):
+            return type("Resp", (), {"data": []})()
+
+    class FakeSupabase:
+        def table(self, _name):
+            return FakeQuery()
+
+    monkeypatch.setattr(college_model, "get_supabase", lambda: FakeSupabase())
+    college_model.CollegeModel().filter_colleges(FilterCollegesRequest(sort_by=sort_by))
+
+    assert orders[0] == expected_order
+    assert orders[-1] == ("slug", False, None)
+
+
+def test_filter_colleges_ranks_by_state_trans_safety_with_negatives_and_nulls_last(
+    monkeypatch,
+):
+    """trans_safety_high_low orders states by MAP score descending (including negative
+    scores), puts unknown states last, and preserves deterministic tie-breaking."""
+    state_rows = [
+        {"state": "WA", "data": {"map_score": 41.5}},
+        {"state": "TX", "data": {"map_score": -12.0}},
+        {"state": "OH", "data": {"map_score": 0.0}},
+    ]
+    college_rows = [
+        {"slug": "unknown-u", "state": "PR", "name": "Unknown U"},
+        {"slug": "tx-u", "state": "TX", "name": "Texas U"},
+        {"slug": "wa-a", "state": "WA", "name": "WA Alpha"},
+        {"slug": "wa-b", "state": "WA", "name": "WA Beta"},
+        {"slug": "oh-u", "state": "OH", "name": "Ohio U"},
+    ]
+    full_by_slug = {row["slug"]: row for row in college_rows}
+
+    class FakeCollegesQuery:
+        def select(self, *_args, **_kwargs):
+            return self
+
+        def order(self, *_args, **_kwargs):
+            return self
+
+        def range(self, start, _stop):
+            self._start = start
+            return self
+
+        def execute(self):
+            data = (
+                [{"slug": r["slug"], "state": r["state"]} for r in college_rows]
+                if getattr(self, "_start", 0) == 0
+                else []
+            )
+            return type("Resp", (), {"data": data})()
+
+    class FakeSupabase:
+        def table(self, _name):
+            return FakeCollegesQuery()
+
+    monkeypatch.setattr(college_model, "get_supabase", lambda: FakeSupabase())
+    monkeypatch.setattr(
+        college_model.CollegeModel,
+        "get_all_state_trans_safety",
+        lambda self: state_rows,
+    )
+    monkeypatch.setattr(
+        college_model.CollegeModel,
+        "get_colleges_by_slugs",
+        lambda self, slugs: [full_by_slug[s] for s in reversed(slugs)],
+    )
+
+    page1 = college_model.CollegeModel().filter_colleges(
+        FilterCollegesRequest(sort_by="trans_safety_high_low", page=1, limit=3)
+    )
+    page2 = college_model.CollegeModel().filter_colleges(
+        FilterCollegesRequest(sort_by="trans_safety_high_low", page=2, limit=3)
+    )
+
+    assert [c["slug"] for c in page1] == ["wa-a", "wa-b", "oh-u"]
+    assert [c["slug"] for c in page2] == ["tx-u", "unknown-u"]
