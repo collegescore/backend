@@ -107,11 +107,24 @@ class CollegeService:
                     formatted["category_rating_averages"] = gated_cats
             except ValueError:
                 pass
+        community_sources = CollegeService._get_community_sources(slug)
+        base_sources = CollegeService._get_sources(slug)
+        # Migration 014 replaces CeDaR's 2019 DCC flag (and SDS replaces DS when present)
+        if "cedar" in base_sources:
+            superseded = {"has_disability_cultural_center"}
+            if "sds" in community_sources:
+                superseded.add("has_disability_studies_program")
+            base_sources["cedar"]["fields"] = [
+                f for f in base_sources["cedar"]["fields"] if f not in superseded
+            ]
         formatted["sources"] = {
-            **CollegeService._get_sources(slug),
+            **base_sources,
             **CollegeService._get_id_programs(slug),
             **CollegeService._get_air_quality_source(slug),
-            **CollegeService._get_community_sources(slug),
+            **community_sources,
+            **CollegeService._get_campus_signal_sources(slug),
+            **CollegeService._get_sidewalk_maps_source(slug),
+            **CollegeService._get_trans_safety(college.get("state") or ""),
         }
         parent_slug = college.get("parent_slug")
         if parent_slug:
@@ -253,6 +266,64 @@ class CollegeService:
                 "cases": nfb["data"]["cases"],
             }
         return result
+
+    @staticmethod
+    def _get_campus_signal_sources(slug: str) -> Dict[str, Any]:
+        """Terrain, walkability, and automated web accessibility sources."""
+        try:
+            rows = CollegeModel().get_campus_signal_sources(slug)
+        except Exception:
+            # Separate from _get_sources, so other dates still show without migration 015
+            logger.exception("Could not read campus signal sources for %s", slug)
+            return {}
+        result: Dict[str, Any] = {}
+        for name in ("terrain", "walkability"):
+            row = rows.get(name)
+            if row:
+                entry: Dict[str, Any] = {"checked_at": row["collected_at"]}
+                if row.get("source_url"):
+                    entry["url"] = row["source_url"]
+                result[name] = entry
+        web = rows.get("web_accessibility")
+        if web:
+            result["web_accessibility"] = {
+                "checked_at": web["collected_at"],
+                "url": web.get("source_url"),
+                **(web.get("data") or {}),
+            }
+        return result
+
+    @staticmethod
+    def _get_sidewalk_maps_source(slug: str) -> Dict[str, Any]:
+        """AccessMap and Project Sidewalk coverage date for a college."""
+        try:
+            rows = CollegeModel().get_sidewalk_maps_source(slug)
+        except Exception:
+            logger.exception("Could not read sidewalk maps source for %s", slug)
+            return {}
+        sw = rows.get("sidewalk_maps")
+        if not sw:
+            return {}
+        return {"sidewalk_maps": {"checked_at": sw["collected_at"]}}
+
+    @staticmethod
+    def _get_trans_safety(state: str) -> Dict[str, Any]:
+        """State-level trans policy/safety context (MAP & Erin in the Morning)."""
+        if not state:
+            return {}
+        try:
+            row = CollegeModel().get_state_trans_safety(state)
+        except Exception:
+            logger.exception("Could not read state_trans_safety for %s", state)
+            return {}
+        if not row:
+            return {}
+        return {
+            "trans_safety": {
+                "checked_at": row["collected_at"],
+                **(row.get("data") or {}),
+            }
+        }
 
     @staticmethod
     def get_num_colleges(criteria: FilterCollegesRequest):
