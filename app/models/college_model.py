@@ -179,6 +179,29 @@ def search_rank(college: Dict[str, Any], text: str) -> tuple:
     return (place, *bigger_first)
 
 
+INFO_FLAGS = (
+    "has_disability_cultural_center",
+    "has_deaf_culture_center",
+    "has_asl_program",
+    "has_disability_studies_program",
+    "has_deaf_studies_program",
+    "has_braille_courses",
+    "has_autism_program",
+    "has_deaf_hoh_program",
+    "has_intellectual_disability_program",
+    "has_ld_adhd_program",
+    "has_disability_coaching",
+    "has_disability_tutoring",
+    "has_disability_testing",
+)
+
+
+def has_flag(flag: str) -> str:
+    """The filter for colleges that we know have a program or service"""
+    known = f"accessibility_info->>{flag}.eq.true"
+    return f"dcc.eq.true,{known}" if flag == "has_disability_cultural_center" else known
+
+
 class CollegeModel:
     """Database operations for colleges"""
 
@@ -212,26 +235,40 @@ class CollegeModel:
                 q = q.gte("university_summary->total_enrollment", low)
             if high is not None:
                 q = q.lt("university_summary->total_enrollment", high)
-        if criteria.has_disability_cultural_center is True:
-            q = q.or_(
-                "dcc.eq.true,accessibility_info->>has_disability_cultural_center.eq.true"
+        for flag in INFO_FLAGS:
+            if getattr(criteria, flag, None) is not True:
+                continue
+            if flag == "has_disability_cultural_center":
+                q = q.or_(has_flag(flag))
+            else:
+                q = q.eq(f"accessibility_info->>{flag}", "true")
+        if criteria.terrain == "flat":
+            q = q.eq(
+                "accessibility_info->city_overview->terrain->>hilliness_label",
+                "Mostly flat",
             )
-        for info_flag in (
-            "has_deaf_culture_center",
-            "has_asl_program",
-            "has_disability_studies_program",
-            "has_deaf_studies_program",
-            "has_braille_courses",
-            "has_autism_program",
-            "has_deaf_hoh_program",
-            "has_intellectual_disability_program",
-            "has_ld_adhd_program",
-            "has_disability_coaching",
-            "has_disability_tutoring",
-            "has_disability_testing",
-        ):
-            if getattr(criteria, info_flag, None) is True:
-                q = q.eq(f"accessibility_info->>{info_flag}", "true")
+        elif criteria.terrain == "flat_or_gentle":
+            q = q.in_(
+                "accessibility_info->city_overview->terrain->>hilliness_label",
+                ["Mostly flat", "Gentle slopes"],
+            )
+        if criteria.min_transit > 0:
+            q = q.gte(
+                "accessibility_info->city_overview->transit_accessibility->overall_score",
+                criteria.min_transit,
+            )
+        if criteria.min_walkability > 0:
+            q = q.gte(
+                "accessibility_info->city_overview->walkability->walk_score",
+                criteria.min_walkability,
+            )
+        if criteria.good_air_quality is True:
+            q = q.lte(
+                "accessibility_info->city_overview->air_quality->median_aqi",
+                50,
+            )
+        if criteria.has_sidewalk_map is True:
+            q = q.not_.is_("accessibility_info->city_overview->sidewalk_maps", "null")
         if criteria.min_a11y > 0:
             q = q.gte("a11y_overall", criteria.min_a11y)
         if criteria.min_safety > 0:
@@ -246,6 +283,19 @@ class CollegeModel:
         response = (
             supabase.table(get_table_name("colleges"))
             .select("*")
+            .eq("slug", slug)
+            .execute()
+        )
+        if not response.data:
+            raise ValueError("College not found")
+        return response.data[0]
+
+    def get_college_meta_by_slug(self, slug: str):
+        """Lightweight metadata lookup for page <title>/description."""
+        supabase = get_supabase()
+        response = (
+            supabase.table(get_table_name("colleges"))
+            .select("slug, name, city, state")
             .eq("slug", slug)
             .execute()
         )
@@ -384,27 +434,114 @@ class CollegeModel:
             criteria.limit,
         )
 
-        query = CollegeModel._apply_base_filters(table.select("*"), criteria)
+        flags = [f for f in INFO_FLAGS if f in criteria.looking_for.split(",")]
+        if criteria.sort_by == "looking_for" and flags:
+            return self._filter_by_matches(criteria, flags, start_index, stop_index)
 
-        # Sort by accessability score
-        if criteria.sort_by == "a11y_high_low":
+        query = CollegeModel._apply_base_filters(table.select("*"), criteria)
+        response = (
+            CollegeModel._in_order(query, criteria)
+            .range(start_index, stop_index)
+            .execute()
+        )
+        return response.data
+
+    @staticmethod
+    def _in_order(query, criteria: FilterCollegesRequest):
+        # Ranking / sort order
+        sort_orders = {
+            "a11y_high_low": ("a11y_overall", True),
+            "safety_high_low": ("safety_overall", True),
+            "inclusivity_high_low": ("inclusivity_overall", True),
+            "most_reviewed": ("num_reviews", True),
+            "transit_high_low": (
+                "accessibility_info->city_overview->transit_accessibility->overall_score",
+                True,
+            ),
+            "walkability_high_low": (
+                "accessibility_info->city_overview->walkability->walk_score",
+                True,
+            ),
+            "flattest_campus": (
+                "accessibility_info->city_overview->terrain->avg_grade_percent",
+                False,
+            ),
+            "air_quality_best": (
+                "accessibility_info->city_overview->air_quality->median_aqi",
+                False,
+            ),
+            "enrollment_high_low": (SIZE, True),
+            "enrollment_low_high": (SIZE, False),
+        }
+
+        if criteria.sort_by == "alphabetical":
+            query = query.order("name", desc=False)
+        elif criteria.sort_by == "alphabetical_desc":
+            query = query.order("name", desc=True)
+        elif criteria.sort_by in sort_orders:
+            column, desc = sort_orders[criteria.sort_by]
+            query = query.order(column, desc=desc, nullsfirst=False)
+            # Few colleges have a score, so put the likeliest match first when searching
+            if criteria.sort_by == "a11y_high_low" and criteria.q:
+                query = query.order(SIZE, desc=True, nullsfirst=False)
+        else:
             query = query.order("a11y_overall", desc=True, nullsfirst=False)
-            # Few colleges have a score, so put the likeliest match first
             if criteria.q:
                 query = query.order(SIZE, desc=True, nullsfirst=False)
 
-        # Sort by name
-        if criteria.sort_by == "alphabetical":
-            query = query.order("name", desc=False)
-
         # Most colleges have no score, and some share a name. Without a fixed order
         # for ties, a college could be on two pages, or on none
-        if criteria.sort_by != "alphabetical":
+        if criteria.sort_by not in ("alphabetical", "alphabetical_desc"):
             query = query.order("name", desc=False)
-        query = query.order("slug", desc=False)
+        return query.order("slug", desc=False)
 
-        response = query.range(start_index, stop_index).execute()
-        return response.data
+    def _filter_by_matches(
+        self,
+        criteria: FilterCollegesRequest,
+        flags: list[str],
+        start_index: int,
+        stop_index: int,
+    ) -> list[Dict[str, Any]]:
+        """A page of colleges, with those known to have the most of these first. The
+        others come after them, because we may only be missing their information."""
+        table = get_table_name("colleges")
+        columns = ",".join(f"{flag}:accessibility_info->>{flag}" for flag in flags)
+        found: list[Any] = []
+        while len(found) % 1000 == 0:  # The most that Supabase returns at once
+            query = get_supabase().table(table).select(f"slug,dcc,{columns}")
+            query = CollegeModel._apply_base_filters(query, criteria)
+            query = query.or_(",".join(has_flag(flag) for flag in flags))
+            query = CollegeModel._in_order(query, criteria)
+            rows = query.range(len(found), len(found) + 999).execute().data
+            if not rows:
+                break
+            found.extend(rows)
+
+        def matches(college: Dict[str, Any]) -> int:
+            return sum(
+                college[flag] == "true"
+                or (flag == "has_disability_cultural_center" and college["dcc"] is True)
+                for flag in flags
+            )
+
+        found.sort(key=matches, reverse=True)  # Ties keep their order
+        slugs = [college["slug"] for college in found[start_index : stop_index + 1]]
+        by_slug = {c["slug"]: c for c in self.get_colleges_by_slugs(slugs)}
+        page = [by_slug[slug] for slug in slugs if slug in by_slug]
+        if stop_index < len(found):
+            return page
+
+        others = get_supabase().table(table).select("*")
+        others = CollegeModel._apply_base_filters(others, criteria)
+        for flag in flags:
+            info = f"accessibility_info->>{flag}"
+            others = others.or_(f"{info}.is.null,{info}.neq.true")
+        if "has_disability_cultural_center" in flags:
+            others = others.or_("dcc.is.null,dcc.eq.false")
+        others = CollegeModel._in_order(others, criteria).range(
+            max(0, start_index - len(found)), stop_index - len(found)
+        )
+        return page + others.execute().data
 
     def search_colleges(self, query: str, limit: int = 10):
         supabase = get_supabase()

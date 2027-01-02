@@ -271,8 +271,16 @@ def test_apply_base_filters_supports_institutional_cedar_and_min_a11y():
             calls.append(("gte", col, val))
             return self
 
+        def lte(self, col, val):
+            calls.append(("lte", col, val))
+            return self
+
         def lt(self, col, val):
             calls.append(("lt", col, val))
+            return self
+
+        def in_(self, col, val):
+            calls.append(("in_", col, val))
             return self
 
         def or_(self, expr):
@@ -293,6 +301,11 @@ def test_apply_base_filters_supports_institutional_cedar_and_min_a11y():
         has_braille_courses=True,
         has_autism_program=True,
         has_disability_coaching=True,
+        terrain="flat_or_gentle",
+        min_transit=50,
+        min_walkability=70,
+        good_air_quality=True,
+        has_sidewalk_map=True,
         min_a11y=3.5,
         min_safety=4.0,
         min_inclusivity=3.0,
@@ -320,6 +333,104 @@ def test_apply_base_filters_supports_institutional_cedar_and_min_a11y():
     assert ("eq", "accessibility_info->>has_braille_courses", "true") in calls
     assert ("eq", "accessibility_info->>has_autism_program", "true") in calls
     assert ("eq", "accessibility_info->>has_disability_coaching", "true") in calls
+    assert (
+        "in_",
+        "accessibility_info->city_overview->terrain->>hilliness_label",
+        ["Mostly flat", "Gentle slopes"],
+    ) in calls
+    assert (
+        "gte",
+        "accessibility_info->city_overview->transit_accessibility->overall_score",
+        50,
+    ) in calls
+    assert (
+        "gte",
+        "accessibility_info->city_overview->walkability->walk_score",
+        70,
+    ) in calls
+    assert (
+        "lte",
+        "accessibility_info->city_overview->air_quality->median_aqi",
+        50,
+    ) in calls
+    assert (
+        "not.is_",
+        "accessibility_info->city_overview->sidewalk_maps",
+        "null",
+    ) in calls
     assert ("gte", "a11y_overall", 3.5) in calls
     assert ("gte", "safety_overall", 4.0) in calls
     assert ("gte", "inclusivity_overall", 3.0) in calls
+
+
+@pytest.mark.parametrize(
+    "sort_by, expected_order",
+    [
+        ("a11y_high_low", ("a11y_overall", True, False)),
+        ("safety_high_low", ("safety_overall", True, False)),
+        ("inclusivity_high_low", ("inclusivity_overall", True, False)),
+        ("most_reviewed", ("num_reviews", True, False)),
+        (
+            "transit_high_low",
+            (
+                "accessibility_info->city_overview->transit_accessibility->overall_score",
+                True,
+                False,
+            ),
+        ),
+        (
+            "walkability_high_low",
+            (
+                "accessibility_info->city_overview->walkability->walk_score",
+                True,
+                False,
+            ),
+        ),
+        (
+            "flattest_campus",
+            (
+                "accessibility_info->city_overview->terrain->avg_grade_percent",
+                False,
+                False,
+            ),
+        ),
+        (
+            "air_quality_best",
+            (
+                "accessibility_info->city_overview->air_quality->median_aqi",
+                False,
+                False,
+            ),
+        ),
+        ("alphabetical", ("name", False, None)),
+        ("alphabetical_desc", ("name", True, None)),
+        ("enrollment_high_low", ("university_summary->total_enrollment", True, False)),
+        ("enrollment_low_high", ("university_summary->total_enrollment", False, False)),
+    ],
+)
+def test_filter_colleges_ranking_orders(monkeypatch, sort_by, expected_order):
+    orders = []
+
+    class FakeQuery:
+        def select(self, *_args, **_kwargs):
+            return self
+
+        def order(self, col, desc=False, nullsfirst=None):
+            orders.append((col, desc, nullsfirst))
+            return self
+
+        def range(self, *_args, **_kwargs):
+            return self
+
+        def execute(self):
+            return type("Resp", (), {"data": []})()
+
+    class FakeSupabase:
+        def table(self, _name):
+            return FakeQuery()
+
+    monkeypatch.setattr(college_model, "get_supabase", lambda: FakeSupabase())
+    college_model.CollegeModel().filter_colleges(FilterCollegesRequest(sort_by=sort_by))
+
+    assert orders[0] == expected_order
+    assert orders[-1] == ("slug", False, None)
