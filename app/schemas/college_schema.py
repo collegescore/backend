@@ -46,6 +46,12 @@ class FilterCollegesRequest(BaseModel):
     has_disability_coaching: Optional[bool] = None
     has_disability_tutoring: Optional[bool] = None
     has_disability_testing: Optional[bool] = None
+    # Comma-separated allowlisted keys for CeDaR accommodations, services, counseling,
+    # and IPEDS campus/online services
+    accommodations: Optional[str] = None
+    services: Optional[str] = None
+    counseling: Optional[str] = None
+    campus_services: Optional[str] = None
     terrain: Optional[str] = None
     min_transit: float = 0.0
     min_walkability: float = 0.0
