@@ -43,9 +43,7 @@ def test_walkability_walkscore_and_alltransit(tmp_path: Path):
 
     csv_path = tmp_path / "alltransit.csv"
     csv_path.write_text(
-        "geoid,alltransit_performance_score\n"
-        "5363000,8.4\n"
-        "53033,6.2\n",
+        "geoid,alltransit_performance_score\n" "5363000,8.4\n" "53033,6.2\n",
         encoding="utf-8",
     )
     by_fips = walkability.load_alltransit_csv(csv_path)

@@ -50,11 +50,56 @@ _MAP_LINK_RE = re.compile(
 )
 
 US_STATES = (
-    "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "DC", "FL",
-    "GA", "HI", "ID", "IL", "IN", "IA", "KS", "KY", "LA", "ME",
-    "MD", "MA", "MI", "MN", "MS", "MO", "MT", "NE", "NV", "NH",
-    "NJ", "NM", "NY", "NC", "ND", "OH", "OK", "OR", "PA", "RI",
-    "SC", "SD", "TN", "TX", "UT", "VT", "VA", "WA", "WV", "WI",
+    "AL",
+    "AK",
+    "AZ",
+    "AR",
+    "CA",
+    "CO",
+    "CT",
+    "DE",
+    "DC",
+    "FL",
+    "GA",
+    "HI",
+    "ID",
+    "IL",
+    "IN",
+    "IA",
+    "KS",
+    "KY",
+    "LA",
+    "ME",
+    "MD",
+    "MA",
+    "MI",
+    "MN",
+    "MS",
+    "MO",
+    "MT",
+    "NE",
+    "NV",
+    "NH",
+    "NJ",
+    "NM",
+    "NY",
+    "NC",
+    "ND",
+    "OH",
+    "OK",
+    "OR",
+    "PA",
+    "RI",
+    "SC",
+    "SD",
+    "TN",
+    "TX",
+    "UT",
+    "VT",
+    "VA",
+    "WA",
+    "WV",
+    "WI",
     "WY",
 )
 _VALID_STATES = set(US_STATES)
@@ -119,8 +164,12 @@ def build_state_rows(records: List[Dict[str, str]]) -> List[Dict[str, Any]]:
         map_tier = (rec.get("map_tier") or "").strip().lower().replace(" ", "_")
         if map_tier not in MAP_TIERS:
             raise ValueError(f"{state}: invalid map_tier {map_tier!r}")
-        erin_adult = (rec.get("erin_adult_tier") or "").strip().lower().replace(" ", "_")
-        erin_youth = (rec.get("erin_youth_tier") or "").strip().lower().replace(" ", "_")
+        erin_adult = (
+            (rec.get("erin_adult_tier") or "").strip().lower().replace(" ", "_")
+        )
+        erin_youth = (
+            (rec.get("erin_youth_tier") or "").strip().lower().replace(" ", "_")
+        )
         if erin_adult not in ERIN_TIERS or erin_youth not in ERIN_TIERS:
             raise ValueError(
                 f"{state}: invalid erin tier ({erin_adult!r}, {erin_youth!r})"
@@ -142,7 +191,9 @@ def build_state_rows(records: List[Dict[str, str]]) -> List[Dict[str, Any]]:
         if erin_adult or erin_youth:
             erin_url = (rec.get("erin_url") or ERIN_DEFAULT_URL).strip()
             if not erin_url.startswith(("https://", "http://")):
-                raise ValueError(f"{state}: erin_url must start with http:// or https://")
+                raise ValueError(
+                    f"{state}: erin_url must start with http:// or https://"
+                )
             data["erin_url"] = erin_url
         notes = (rec.get("notes") or "").strip()
         if notes:
@@ -176,7 +227,10 @@ def parse_map_html_page(html: str) -> Dict[str, str]:
         items = per_state.setdefault(st, [])
         if label and label not in items:
             items.append(label)
-    return {st: " ".join(f"{t.rstrip('.')}." for t in parts) for st, parts in per_state.items()}
+    return {
+        st: " ".join(f"{t.rstrip('.')}." for t in parts)
+        for st, parts in per_state.items()
+    }
 
 
 def load_maps_folder(folder: Path, as_of: date) -> List[Dict[str, Any]]:

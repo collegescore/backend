@@ -168,9 +168,7 @@ def parse_accessmap_regions(geojson: Dict[str, Any]) -> List[AccessMapRegion]:
                     rings.append(tuple((float(p[0]), float(p[1])) for p in poly[0]))
 
         regions.append(
-            AccessMapRegion(
-                key=key, name=name, bounds=bounds, polygons=tuple(rings)
-            )
+            AccessMapRegion(key=key, name=name, bounds=bounds, polygons=tuple(rings))
         )
     return regions
 
@@ -200,9 +198,7 @@ def parse_project_sidewalk_cities(data: Dict[str, Any]) -> List[SidewalkCity]:
                 )
             except (KeyError, TypeError, ValueError):
                 bounds = None
-        cities.append(
-            SidewalkCity(city_id=city_id, name=name, url=url, bounds=bounds)
-        )
+        cities.append(SidewalkCity(city_id=city_id, name=name, url=url, bounds=bounds))
     return cities
 
 

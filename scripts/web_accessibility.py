@@ -194,7 +194,9 @@ def main() -> int:
         print(f"Prepared {len(rows)} web_accessibility rows from {args.audit_file}.")
         if args.apply and rows:
             save_source(get_supabase(), "web_accessibility", rows)
-            print(f"Saved {len(rows)} rows to {get_table_name('college_web_accessibility')}.")
+            print(
+                f"Saved {len(rows)} rows to {get_table_name('college_web_accessibility')}."
+            )
         return 0
 
     supabase = get_supabase()
@@ -210,9 +212,7 @@ def main() -> int:
         targets = targets[: args.limit]
 
     if args.export_targets:
-        args.export_targets.write_text(
-            json.dumps(targets, indent=2), encoding="utf-8"
-        )
+        args.export_targets.write_text(json.dumps(targets, indent=2), encoding="utf-8")
         print(f"Exported {len(targets)} targets to {args.export_targets}.")
         return 0
 

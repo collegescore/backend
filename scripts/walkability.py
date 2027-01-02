@@ -164,11 +164,9 @@ def match_alltransit(
             if len(county_fips) == 5 and place_fips
             else ""
         )
-        matched = (
-            by_fips.get(place_geoid)
-            if place_geoid
-            else None
-        ) or by_fips.get(county_fips)
+        matched = (by_fips.get(place_geoid) if place_geoid else None) or by_fips.get(
+            county_fips
+        )
         if not matched:
             counts["unmatched"] += 1
             continue
@@ -238,7 +236,11 @@ def load_epa_sld_csv(path: Path) -> Dict[str, Dict[str, Any]]:
             entry["transit_description"] = (
                 "High Transit Proximity"
                 if avg_t >= 15.0
-                else ("Moderate Transit Proximity" if avg_t >= 10.0 else "Limited Transit Proximity")
+                else (
+                    "Moderate Transit Proximity"
+                    if avg_t >= 10.0
+                    else "Limited Transit Proximity"
+                )
             )
         by_county[county_fips] = entry
     return by_county
@@ -312,12 +314,13 @@ def main() -> int:
     if args.download_epa or args.epa_sld_file:
         epa_path = args.epa_sld_file
         if args.download_epa:
-            print(f"Downloading EPA Smart Location Database from {EPA_SLD_CSV_URL}...", flush=True)
+            print(
+                f"Downloading EPA Smart Location Database from {EPA_SLD_CSV_URL}...",
+                flush=True,
+            )
             resp = requests.get(EPA_SLD_CSV_URL, timeout=180, stream=True)
             if resp.status_code != 200:
-                raise RuntimeError(
-                    f"EPA SLD download failed: HTTP {resp.status_code}"
-                )
+                raise RuntimeError(f"EPA SLD download failed: HTTP {resp.status_code}")
             tmp = tempfile.NamedTemporaryFile(suffix=".csv", delete=False)
             with tmp as handle:
                 for chunk in resp.iter_content(chunk_size=1024 * 256):
@@ -365,7 +368,9 @@ def main() -> int:
             if lat is None or lon is None:
                 counts["SKIP"] += 1
                 continue
-            address = f"{row.get('name', '')}, {row.get('city', '')}, {row.get('state', '')}"
+            address = (
+                f"{row.get('name', '')}, {row.get('city', '')}, {row.get('state', '')}"
+            )
             try:
                 parsed = fetch_walkscore(float(lat), float(lon), address)
             except Exception as exc:

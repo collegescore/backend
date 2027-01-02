@@ -217,9 +217,7 @@ def main() -> int:
 
     for start in range(0, len(rows), SCORECARD_BATCH_SIZE):
         batch = rows[start : start + SCORECARD_BATCH_SIZE]
-        need_coords = [
-            r for r in batch if r.get("lat") is None or r.get("lon") is None
-        ]
+        need_coords = [r for r in batch if r.get("lat") is None or r.get("lon") is None]
         schools = find_scorecard_schools(need_coords) if need_coords else {}
 
         source_rows: List[Dict[str, Any]] = []
