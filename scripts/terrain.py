@@ -70,6 +70,7 @@ def fetch_elevations_batch(
         return []
     lats = ",".join(f"{lat:.6f}" for lat, _ in points)
     lons = ",".join(f"{lon:.6f}" for _, lon in points)
+    data: Any = None
     for attempt in range(4):
         try:
             data = _get_json(

@@ -349,18 +349,22 @@ def main() -> int:
             "confirm, or set USE_TEST_TABLES=true."
         )
 
+    am_json: Dict[str, Any]
     if args.accessmap_file:
         am_json = json.loads(args.accessmap_file.read_text(encoding="utf-8"))
     else:
-        am_json = _fetch_first_json(ACCESSMAP_REGION_URLS, {}, "AccessMap")
-        if am_json is None:
+        fetched_am = _fetch_first_json(ACCESSMAP_REGION_URLS, {}, "AccessMap")
+        if fetched_am is None:
             print(
                 "Using built-in AccessMap US regions fallback "
                 "(pass --accessmap-file to override).",
                 flush=True,
             )
             am_json = _FALLBACK_ACCESSMAP_REGIONS
+        else:
+            am_json = fetched_am
 
+    ps_json: Dict[str, Any]
     if args.sidewalk_file:
         ps_json = json.loads(args.sidewalk_file.read_text(encoding="utf-8"))
     else:
